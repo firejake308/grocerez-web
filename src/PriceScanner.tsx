@@ -10,6 +10,13 @@ import { SYNC_API_URL, syncEnabled } from './sync/config';
 import { localSyncStorage } from './sync/storage';
 import type { ProductMatchCandidate } from '../shared/types';
 
+// Keep the shutter button clear of browser UI that overlays the bottom of the
+// page (e.g. Chrome Android's bottom toolbar / gesture bar in edge-to-edge
+// mode). Needs viewport-fit=cover in index.html for the inset to be reported.
+const CAMERA_CONTROLS_STYLE = {
+  paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+} as const;
+
 const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceData: PriceData) => void}) => {
   // Track current step in the scanning process
   const [scanStep, setScanStep] = useState<'price' | 'product' | 'processing' | 'error' | 'details'>('price');
@@ -323,7 +330,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera Controls */}
-        <div className="p-4 bg-black">
+        <div className="p-4 bg-black" style={CAMERA_CONTROLS_STYLE}>
           <div className="text-white text-center mb-2">Position the price tag in the frame</div>
           <button 
             onClick={captureImage}
@@ -363,7 +370,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Price Info & Camera Controls */}
-        <div className="p-4 bg-black">
+        <div className="p-4 bg-black" style={CAMERA_CONTROLS_STYLE}>
           <div className="bg-white bg-opacity-10 p-2 rounded-md mb-4 text-center">
             {isPriceProcessingComplete ? (
               <p className="text-white">Price detected: <span className="font-bold text-lg">{scannedPrice}</span></p>
