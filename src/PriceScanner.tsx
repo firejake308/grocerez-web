@@ -309,7 +309,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera View */}
-        <div className="flex-1 relative flex items-center justify-center">
+        <div className="flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
           <video 
             ref={videoRef} 
             autoPlay 
@@ -323,7 +323,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera Controls */}
-        <div className="p-4 bg-black">
+        <div className="p-4 pb-[calc(env(safe-area-inset-bottom)+5rem)] bg-black">
           <div className="text-white text-center mb-2">Position the price tag in the frame</div>
           <button 
             onClick={captureImage}
@@ -349,7 +349,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera View */}
-        <div className="flex-1 relative flex items-center justify-center">
+        <div className="flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
           <video 
             ref={videoRef} 
             autoPlay 
@@ -363,7 +363,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Price Info & Camera Controls */}
-        <div className="p-4 bg-black">
+        <div className="p-4 pb-[calc(env(safe-area-inset-bottom)+5rem)] bg-black">
           <div className="bg-white bg-opacity-10 p-2 rounded-md mb-4 text-center">
             {isPriceProcessingComplete ? (
               <p className="text-white">Price detected: <span className="font-bold text-lg">{scannedPrice}</span></p>
