@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type PriceData from './PriceData';
-import { filterBySize, sortResults, unitPrice } from './unitPrice';
+import { filterBySize, sortResults, unitOptions, unitPrice } from './unitPrice';
 
 const item = (id: string, price: string, quantity: number, quantity_units: string): PriceData => ({
   id, price, quantity, quantity_units, store: 'Kroger', date: '2026-12-01', priceImage: null, productImage: null,
@@ -52,5 +52,15 @@ describe('filterBySize', () => {
     const lb = item('lb', '4', 1, 'lb');
     const oz = item('oz', '4', 16, 'oz');
     expect(filterBySize([lb, oz, twelve], 1, 'lbs').map((i) => i.id)).toEqual(['lb', 'oz']);
+  });
+});
+
+describe('unitOptions', () => {
+  it('lists the units the results come in, most common first, and skips unknown sizes', () => {
+    const items = [
+      item('a', '3', 16, 'ounces'), item('b', '5', 2, 'lbs'), item('c', '4', 24, 'oz'),
+      item('d', '2', 1, 'dozen'), item('e', '6', 6, 'cans'), noSize,
+    ];
+    expect(unitOptions(items)).toEqual(['oz', 'lb', 'count', 'can']);
   });
 });

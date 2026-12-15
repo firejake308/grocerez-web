@@ -85,3 +85,29 @@ export const filterBySize = (items: PriceData[], quantity: number, unit: string)
   if (wanted.family === 'unknown') return items;
   return items.filter((it) => compareQuantities(wanted, itemSize(it)) === 'same');
 };
+
+/** Short labels for the size filter's unit picker. Each one parses back to the same unit. */
+const SHORT_UNIT: Record<string, string> = {
+  ounce: 'oz', pound: 'lb', gram: 'g', kilogram: 'kg',
+  'fluid ounce': 'fl oz', milliliter: 'ml', liter: 'L', gallon: 'gal', quart: 'qt', pint: 'pt',
+};
+
+/** A result's package size as the size filter shows it ("12" + "count", "16" + "oz"), or null when its size is unknown. */
+export const sizeFieldsFor = (item: PriceData): { quantity: number; unit: string } | null => {
+  const size = itemSize(item);
+  if (size.family === 'unknown' || size.baseQuantity === null) return null;
+  // Generic counts ("each", "pack", "dozen") all become a number of items.
+  if (size.family === 'count') return { quantity: size.baseQuantity, unit: size.label };
+  const unit = canonicalUnit(item.quantity_units);
+  return unit ? { quantity: item.quantity, unit: SHORT_UNIT[unit] ?? unit } : null;
+};
+
+/** The units the results are sold in, most common first: the options of the size filter's unit picker. */
+export const unitOptions = (items: PriceData[]): string[] => {
+  const counts = new Map<string, number>();
+  items.forEach((it) => {
+    const fields = sizeFieldsFor(it);
+    if (fields) counts.set(fields.unit, (counts.get(fields.unit) ?? 0) + 1);
+  });
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([unit]) => unit);
+};

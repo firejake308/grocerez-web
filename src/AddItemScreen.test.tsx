@@ -92,7 +92,9 @@ describe('AddItemScreen sort and size filter', () => {
     // The size filter starts at the cheapest package's size, unchecked.
     const qty = screen.getByRole('spinbutton', { name: 'Package size' }) as HTMLInputElement;
     expect(qty.value).toBe('12');
-    expect((screen.getByRole('combobox', { name: 'Package unit' }) as HTMLSelectElement).value).toBe('each');
+    const unitPicker = screen.getByRole('combobox', { name: 'Package unit' }) as HTMLSelectElement;
+    expect(unitPicker.value).toBe('count');
+    expect([...unitPicker.options].map((o) => o.value)).toEqual(['count']); // only units these results come in
     await user.click(screen.getByRole('checkbox'));
     expect(names()).toEqual(['Large Eggs 12']);
     expect(screen.getByText('(1 hidden)')).toBeTruthy();

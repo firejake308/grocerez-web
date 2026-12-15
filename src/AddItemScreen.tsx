@@ -10,22 +10,8 @@ import type { SyncController } from './sync/useSync';
 import { SignInRequiredError } from './sync/useSync';
 import { formatMonthlyPrice } from './sync/membership';
 import type { FlagReason, VoteState } from './sync/api';
-import { filterBySize, itemSize, priceCents, sortResults, unitPrice, type SortMode } from './unitPrice';
-import { canonicalUnit, compareQuantities, parseQuantity } from '../shared/units';
-
-const units = [
-  'each', 'pack', 'bag', 'box', 'can', 'bottle', 'jar', 'loaf',
-  'oz', 'lbs', 'g', 'kg', 'ml', 'L', 'gal'
-];
-
-/** The size filter's quantity/unit for a result's package, or null when its size doesn't map onto the unit picker. */
-const sizeFieldsFor = (item: PriceData): { quantity: number; unit: string } | null => {
-  const size = parseQuantity(item.quantity, item.quantity_units);
-  if (size.family === 'unknown' || !item.quantity) return null;
-  if (size.family === 'count' && size.label === 'count') return { quantity: size.baseQuantity ?? item.quantity, unit: 'each' };
-  const unit = units.find((u) => canonicalUnit(u) === canonicalUnit(item.quantity_units));
-  return unit ? { quantity: item.quantity, unit } : null;
-};
+import { filterBySize, itemSize, priceCents, sizeFieldsFor, sortResults, unitOptions, unitPrice, type SortMode } from './unitPrice';
+import { compareQuantities } from '../shared/units';
 
 const FLAG_REASONS: { value: FlagReason; label: string }[] = [
   { value: 'wrong_price', label: 'Price is wrong' },
@@ -150,7 +136,7 @@ const AddItemScreen = ({
 }) => {
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState<number>(1);
-  const [unit, setUnit] = useState<string>('each');
+  const [unit, setUnit] = useState<string>('');
 
   const [searchResults, setSearchResults] = useState<PriceData[] | null>(null);
   /** null means "whichever result is on top", so re-sorting keeps the best deal selected until the user picks one. */
@@ -210,10 +196,13 @@ const AddItemScreen = ({
 
   const showResults = (items: PriceData[], query: string, locked: LockedSummary[] | null) => {
     const deduped = deduplicateByRecency(items);
-    // Start the size filter at the cheapest package's size; the user adjusts it from there.
-    const cheapest = [...deduped].sort((a, b) => (priceCents(a) ?? Infinity) - (priceCents(b) ?? Infinity))[0];
-    const fields = cheapest && sizeFieldsFor(cheapest);
+    // Start the size filter at the cheapest known package size; the user adjusts it from there.
+    const fields = [...deduped]
+      .sort((a, b) => (priceCents(a) ?? Infinity) - (priceCents(b) ?? Infinity))
+      .map(sizeFieldsFor)
+      .find((f) => f !== null);
     if (fields) { setQuantity(fields.quantity); setUnit(fields.unit); }
+    setSizeOnly(false);
     setSelectedId(null);
     setSearchResults(deduped);
     setServerLocked(locked);
@@ -283,6 +272,9 @@ const AddItemScreen = ({
     return searchResults.map((r) => byId.get(r.id) ?? r);
   }, [searchResults, priceData]);
 
+  /** Only the units these results are sold in; with none, the size filter is hidden. */
+  const sizeUnits = useMemo(() => unitOptions(liveResults ?? []), [liveResults]);
+
   const visibleResults = useMemo(() => {
     if (!liveResults) return null;
     const filtered = sizeOnly ? filterBySize(liveResults, quantity, unit) : liveResults;
@@ -351,6 +343,7 @@ const AddItemScreen = ({
                     ))}
                   </div>
                 </div>
+                {sizeUnits.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={sizeOnly} onChange={(e) => setSizeOnly(e.target.checked)} />
@@ -371,13 +364,14 @@ const AddItemScreen = ({
                     onChange={(e) => { setUnit(e.target.value); setSizeOnly(true); }}
                     className="border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-900"
                   >
-                    {units.map(u => <option key={u} value={u}>{u}</option>)}
+                    {sizeUnits.map(u => <option key={u} value={u}>{u}</option>)}
                   </select>
                   <span>packages</span>
                   {sizeOnly && visibleResults && visibleResults.length < liveResults.length && (
                     <span className="text-gray-400">({liveResults.length - visibleResults.length} hidden)</span>
                   )}
                 </div>
+                )}
               </div>
             )}
             {liveResults.length === 0 && lockedResults.length === 0 ? (
