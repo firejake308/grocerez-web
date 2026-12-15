@@ -306,7 +306,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
   // Price Photo Screen
   if (scanStep === 'price') {
     return (
-      <div className="flex flex-col h-svh bg-black">
+      <div className="flex flex-col h-svh bg-black overflow-hidden">
         {/* Header */}
         <div className="bg-black p-4 flex items-center">
           <button onClick={onBack} className="text-white p-2">
@@ -316,12 +316,12 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera View */}
-        <div className="flex-1 relative flex items-center justify-center">
+        <div className="flex-1 min-h-0 relative overflow-hidden">
           <video 
             ref={videoRef} 
             autoPlay 
             playsInline 
-            className="h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover"
           />
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="border-2 border-white w-4/5 h-1/3 rounded-md opacity-70"></div>
@@ -346,7 +346,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
   // Product Photo Screen
   if (scanStep === 'product') {
     return (
-      <div className="flex flex-col h-svh bg-black">
+      <div className="flex flex-col h-svh bg-black overflow-hidden">
         {/* Header */}
         <div className="bg-black p-4 flex items-center">
           <button onClick={() => setScanStep('price')} className="text-white p-2">
@@ -356,12 +356,12 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera View */}
-        <div className="flex-1 relative flex items-center justify-center">
+        <div className="flex-1 min-h-0 relative overflow-hidden">
           <video 
             ref={videoRef} 
             autoPlay 
             playsInline 
-            className="h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover"
           />
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="border-2 border-white w-4/5 h-1/2 rounded-md opacity-70"></div>
