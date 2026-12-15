@@ -10,13 +10,6 @@ import { SYNC_API_URL, syncEnabled } from './sync/config';
 import { localSyncStorage } from './sync/storage';
 import type { ProductMatchCandidate } from '../shared/types';
 
-// Keep the shutter button clear of browser UI that overlays the bottom of the
-// page (e.g. Chrome Android's bottom toolbar / gesture bar in edge-to-edge
-// mode). Needs viewport-fit=cover in index.html for the inset to be reported.
-const CAMERA_CONTROLS_STYLE = {
-  paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
-} as const;
-
 const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceData: PriceData) => void}) => {
   // Track current step in the scanning process
   const [scanStep, setScanStep] = useState<'price' | 'product' | 'processing' | 'error' | 'details'>('price');
@@ -286,7 +279,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
 
   if (hasPermission === false && (scanStep === 'price' || scanStep === 'product')) {
     return (
-      <div className="flex flex-col h-svh bg-gray-100 p-4">
+      <div className="flex flex-col h-dvh bg-gray-100 p-4">
         <div className="flex items-center mb-4">
           <button onClick={onBack} className="p-2">
             <ArrowLeft size={24} />
@@ -306,7 +299,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
   // Price Photo Screen
   if (scanStep === 'price') {
     return (
-      <div className="flex flex-col h-svh bg-black overflow-hidden">
+      <div className="flex flex-col h-dvh bg-black overflow-hidden">
         {/* Header */}
         <div className="bg-black p-4 flex items-center">
           <button onClick={onBack} className="text-white p-2">
@@ -330,7 +323,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Camera Controls */}
-        <div className="p-4 bg-black" style={CAMERA_CONTROLS_STYLE}>
+        <div className="p-4 bg-black">
           <div className="text-white text-center mb-2">Position the price tag in the frame</div>
           <button 
             onClick={captureImage}
@@ -346,7 +339,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
   // Product Photo Screen
   if (scanStep === 'product') {
     return (
-      <div className="flex flex-col h-svh bg-black overflow-hidden">
+      <div className="flex flex-col h-dvh bg-black overflow-hidden">
         {/* Header */}
         <div className="bg-black p-4 flex items-center">
           <button onClick={() => setScanStep('price')} className="text-white p-2">
@@ -370,7 +363,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
         </div>
 
         {/* Price Info & Camera Controls */}
-        <div className="p-4 bg-black" style={CAMERA_CONTROLS_STYLE}>
+        <div className="p-4 bg-black">
           <div className="bg-white bg-opacity-10 p-2 rounded-md mb-4 text-center">
             {isPriceProcessingComplete ? (
               <p className="text-white">Price detected: <span className="font-bold text-lg">{scannedPrice}</span></p>
@@ -395,7 +388,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
 
   if (scanStep === 'processing') {
     return (
-      <div className="flex flex-col h-svh bg-gray-900">
+      <div className="flex flex-col h-dvh bg-gray-900">
         <div className="flex-1 flex flex-col items-center justify-center p-6">
           <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-white mb-8"></div>
           <h2 className="text-white text-xl font-semibold mb-2">Processing your price...</h2>
@@ -415,7 +408,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
 
   if (scanStep === 'error') {
     return (
-      <div className="flex flex-col h-svh bg-gray-900">
+      <div className="flex flex-col h-dvh bg-gray-900">
         <div className="flex-1 flex flex-col items-center justify-center p-6">
           <div className="bg-red-900/50 p-8 rounded-lg max-w-sm text-center">
             <h2 className="text-white text-xl font-semibold mb-4">Processing Error</h2>
