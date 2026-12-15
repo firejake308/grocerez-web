@@ -89,11 +89,29 @@ describe('AddItemScreen sort and size filter', () => {
     expect(names()).toEqual(['Large Eggs 18', 'Large Eggs 12']);
     expect(screen.getByText('13¢/ea')).toBeTruthy();
 
-    const qty = screen.getByRole('spinbutton');
-    await user.clear(qty);
-    await user.type(qty, '12');
+    // The size filter starts at the cheapest package's size, unchecked.
+    const qty = screen.getByRole('spinbutton', { name: 'Package size' }) as HTMLInputElement;
+    expect(qty.value).toBe('12');
+    expect((screen.getByRole('combobox', { name: 'Package unit' }) as HTMLSelectElement).value).toBe('each');
     await user.click(screen.getByRole('checkbox'));
     expect(names()).toEqual(['Large Eggs 12']);
     expect(screen.getByText('(1 hidden)')).toBeTruthy();
+
+    // Changing the size filters to it.
+    await user.click(screen.getByRole('checkbox'));
+    await user.clear(qty);
+    await user.type(qty, '18');
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(names()).toEqual(['Large Eggs 18']);
+  });
+
+  it('adds the picked package\'s size to the list', async () => {
+    setOnline(false);
+    const onSave = vi.fn();
+    render(<AddItemScreen onBack={() => {}} onSave={onSave} priceData={eggs} />);
+    await runSearch('eggs');
+    await waitFor(() => expect(names()).toHaveLength(2));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add to List' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Large Eggs 12', quantity: 12, unit: 'count' }));
   });
 });

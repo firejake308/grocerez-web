@@ -10,13 +10,22 @@ import type { SyncController } from './sync/useSync';
 import { SignInRequiredError } from './sync/useSync';
 import { formatMonthlyPrice } from './sync/membership';
 import type { FlagReason, VoteState } from './sync/api';
-import { filterBySize, itemSize, sortResults, unitPrice, type SortMode } from './unitPrice';
-import { compareQuantities } from '../shared/units';
+import { filterBySize, itemSize, priceCents, sortResults, unitPrice, type SortMode } from './unitPrice';
+import { canonicalUnit, compareQuantities, parseQuantity } from '../shared/units';
 
 const units = [
   'each', 'pack', 'bag', 'box', 'can', 'bottle', 'jar', 'loaf',
   'oz', 'lbs', 'g', 'kg', 'ml', 'L', 'gal'
 ];
+
+/** The size filter's quantity/unit for a result's package, or null when its size doesn't map onto the unit picker. */
+const sizeFieldsFor = (item: PriceData): { quantity: number; unit: string } | null => {
+  const size = parseQuantity(item.quantity, item.quantity_units);
+  if (size.family === 'unknown' || !item.quantity) return null;
+  if (size.family === 'count' && size.label === 'count') return { quantity: size.baseQuantity ?? item.quantity, unit: 'each' };
+  const unit = units.find((u) => canonicalUnit(u) === canonicalUnit(item.quantity_units));
+  return unit ? { quantity: item.quantity, unit } : null;
+};
 
 const FLAG_REASONS: { value: FlagReason; label: string }[] = [
   { value: 'wrong_price', label: 'Price is wrong' },
@@ -200,8 +209,13 @@ const AddItemScreen = ({
   };
 
   const showResults = (items: PriceData[], query: string, locked: LockedSummary[] | null) => {
+    const deduped = deduplicateByRecency(items);
+    // Start the size filter at the cheapest package's size; the user adjusts it from there.
+    const cheapest = [...deduped].sort((a, b) => (priceCents(a) ?? Infinity) - (priceCents(b) ?? Infinity))[0];
+    const fields = cheapest && sizeFieldsFor(cheapest);
+    if (fields) { setQuantity(fields.quantity); setUnit(fields.unit); }
     setSelectedId(null);
-    setSearchResults(deduplicateByRecency(items));
+    setSearchResults(deduped);
     setServerLocked(locked);
     setSearchedQuery(query);
   };
@@ -283,8 +297,9 @@ const AddItemScreen = ({
     const newItem: GroceryItem = {
       id: (crypto && typeof crypto.randomUUID === 'function') ? crypto.randomUUID() : String(Date.now()),
       name: chosen.itemName || name.trim(),
-      quantity: Number(quantity) || 1,
-      unit: unit || 'each',
+      // The list shows the size of the package picked, e.g. "12 count".
+      quantity: chosen.quantity || 1,
+      unit: chosen.quantity_units || 'each',
       checked: false
     };
     onSave(newItem);
@@ -304,20 +319,6 @@ const AddItemScreen = ({
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Item name</label>
             <input value={name} onChange={(e) => setName(e.target.value)} className="w-full border border-gray-200 rounded-md p-2 bg-white text-gray-900" placeholder="e.g., Bananas" />
-          </div>
-
-          <div className="flex space-x-2">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
-              <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} className="w-full border border-gray-200 rounded-md p-2 bg-white text-gray-900" />
-            </div>
-
-            <div className="w-36">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Unit</label>
-              <select value={unit} onChange={(e) => setUnit(e.target.value)} className="w-full border border-gray-200 rounded-md p-2 bg-white text-gray-900">
-                {units.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
-            </div>
           </div>
 
           <div className="pt-2">
@@ -350,13 +351,33 @@ const AddItemScreen = ({
                     ))}
                   </div>
                 </div>
-                <label className="flex items-center gap-2 text-sm text-gray-700">
-                  <input type="checkbox" checked={sizeOnly} onChange={(e) => setSizeOnly(e.target.checked)} />
-                  Only {quantity || 1} {unit} packages
+                <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={sizeOnly} onChange={(e) => setSizeOnly(e.target.checked)} />
+                    Only
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    aria-label="Package size"
+                    value={quantity}
+                    onChange={(e) => { setQuantity(Number(e.target.value)); setSizeOnly(true); }}
+                    className="w-16 border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-900"
+                  />
+                  <select
+                    aria-label="Package unit"
+                    value={unit}
+                    onChange={(e) => { setUnit(e.target.value); setSizeOnly(true); }}
+                    className="border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-900"
+                  >
+                    {units.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                  <span>packages</span>
                   {sizeOnly && visibleResults && visibleResults.length < liveResults.length && (
                     <span className="text-gray-400">({liveResults.length - visibleResults.length} hidden)</span>
                   )}
-                </label>
+                </div>
               </div>
             )}
             {liveResults.length === 0 && lockedResults.length === 0 ? (
