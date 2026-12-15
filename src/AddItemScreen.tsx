@@ -10,6 +10,8 @@ import type { SyncController } from './sync/useSync';
 import { SignInRequiredError } from './sync/useSync';
 import { formatMonthlyPrice } from './sync/membership';
 import type { FlagReason, VoteState } from './sync/api';
+import { filterBySize, itemSize, sortResults, unitPrice, type SortMode } from './unitPrice';
+import { compareQuantities } from '../shared/units';
 
 const units = [
   'each', 'pack', 'bag', 'box', 'can', 'bottle', 'jar', 'loaf',
@@ -142,19 +144,15 @@ const AddItemScreen = ({
   const [unit, setUnit] = useState<string>('each');
 
   const [searchResults, setSearchResults] = useState<PriceData[] | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  /** null means "whichever result is on top", so re-sorting keeps the best deal selected until the user picks one. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<SortMode>('total');
+  const [sizeOnly, setSizeOnly] = useState(false);
   const [searchedQuery, setSearchedQuery] = useState('');
   /** Teasers from the server for what a free account can't see; null when the last search ran offline, on the local cache. */
   const [serverLocked, setServerLocked] = useState<LockedSummary[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-
-  const parsePrice = (p: string) => {
-    if (!p) return Infinity;
-    const cleaned = p.replace(/[^0-9.]/g, '');
-    const n = parseFloat(cleaned);
-    return Number.isFinite(n) ? n : Infinity;
-  };
 
   const formatRelativeDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -190,7 +188,8 @@ const AddItemScreen = ({
       const group = groups.find(g =>
         g[0].store === item.store &&
         sameBrand(g[0], item) &&
-        jaccard(itemKey(g[0]), key) >= 0.5
+        jaccard(itemKey(g[0]), key) >= 0.5 &&
+        compareQuantities(itemSize(g[0]), itemSize(item)) !== 'different'
       );
       if (group) group.push(item);
       else groups.push([item]);
@@ -201,10 +200,8 @@ const AddItemScreen = ({
   };
 
   const showResults = (items: PriceData[], query: string, locked: LockedSummary[] | null) => {
-    const deduped = deduplicateByRecency(items);
-    deduped.sort((a, b) => parsePrice(a.price) - parsePrice(b.price));
-    setSelectedIndex(deduped.length ? 0 : null);
-    setSearchResults(deduped);
+    setSelectedId(null);
+    setSearchResults(deduplicateByRecency(items));
     setServerLocked(locked);
     setSearchedQuery(query);
   };
@@ -272,9 +269,17 @@ const AddItemScreen = ({
     return searchResults.map((r) => byId.get(r.id) ?? r);
   }, [searchResults, priceData]);
 
+  const visibleResults = useMemo(() => {
+    if (!liveResults) return null;
+    const filtered = sizeOnly ? filterBySize(liveResults, quantity, unit) : liveResults;
+    return sortResults(filtered, sortMode, unit);
+  }, [liveResults, sizeOnly, quantity, unit, sortMode]);
+
+  const selected = visibleResults?.find((r) => r.id === selectedId) ?? visibleResults?.[0] ?? null;
+
   const handleAddSelected = () => {
-    if (!liveResults || selectedIndex === null) return;
-    const chosen = liveResults[selectedIndex];
+    if (!selected) return;
+    const chosen = selected;
     const newItem: GroceryItem = {
       id: (crypto && typeof crypto.randomUUID === 'function') ? crypto.randomUUID() : String(Date.now()),
       name: chosen.itemName || name.trim(),
@@ -327,6 +332,33 @@ const AddItemScreen = ({
         {/* Search results */}
         {liveResults && (
           <div className="mt-4 bg-white p-2 rounded-md shadow-sm">
+            {liveResults.length > 0 && (
+              <div className="p-2 pb-3 space-y-2 border-b mb-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="text-gray-600">Sort by</span>
+                  <div className="flex rounded-md border border-gray-300 overflow-hidden" role="group" aria-label="Sort by">
+                    {([['total', 'Total price'], ['unit', 'Unit price']] as const).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={sortMode === mode}
+                        onClick={() => setSortMode(mode)}
+                        className={`px-3 py-1 ${sortMode === mode ? 'bg-blue-500 text-white' : 'bg-white text-gray-700'}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={sizeOnly} onChange={(e) => setSizeOnly(e.target.checked)} />
+                  Only {quantity || 1} {unit} packages
+                  {sizeOnly && visibleResults && visibleResults.length < liveResults.length && (
+                    <span className="text-gray-400">({liveResults.length - visibleResults.length} hidden)</span>
+                  )}
+                </label>
+              </div>
+            )}
             {liveResults.length === 0 && lockedResults.length === 0 ? (
               <div className="p-4 text-gray-500">No matches found</div>
             ) : liveResults.length === 0 ? (
@@ -335,10 +367,15 @@ const AddItemScreen = ({
               </div>
             ) : (
               <div className="space-y-2">
-                {liveResults.map((r, idx) => (
-                  <label key={idx} className="flex items-start justify-between p-2 border rounded-md">
+                {visibleResults && visibleResults.length === 0 && (
+                  <div className="p-4 text-gray-500">No {quantity || 1} {unit} packages found. Uncheck the size filter to see all sizes.</div>
+                )}
+                {visibleResults?.map((r) => {
+                  const up = unitPrice(r, unit);
+                  return (
+                  <label key={r.id} className="flex items-start justify-between p-2 border rounded-md">
                     <div className="flex items-start space-x-3">
-                      <input type="radio" name="match" checked={selectedIndex === idx} onChange={() => setSelectedIndex(idx)} className="mt-1" />
+                      <input type="radio" name="match" checked={selected?.id === r.id} onChange={() => setSelectedId(r.id)} className="mt-1" />
                       <div>
                         <div className="font-medium text-gray-800 flex items-center gap-2">
                           {r.itemName}
@@ -366,11 +403,15 @@ const AddItemScreen = ({
                         )}
                       </div>
                     </div>
-                    <div className="text-sm font-semibold text-gray-800">{r.price.startsWith('$') ? r.price : `$${r.price}`}</div>
+                    <div className="text-right whitespace-nowrap">
+                      <div className="text-sm font-semibold text-gray-800">{r.price.startsWith('$') ? r.price : `$${r.price}`}</div>
+                      {up && <div className={`text-xs ${sortMode === 'unit' ? 'text-gray-700 font-medium' : 'text-gray-500'}`}>{up.text}</div>}
+                    </div>
                   </label>
-                ))}
+                  );
+                })}
                 <div className="pt-3">
-                  <button onClick={handleAddSelected} disabled={selectedIndex === null} className="w-full bg-green-500 text-white p-3 rounded-md disabled:opacity-50">Add to List</button>
+                  <button onClick={handleAddSelected} disabled={!selected} className="w-full bg-green-500 text-white p-3 rounded-md disabled:opacity-50">Add to List</button>
                 </div>
                 {lockedResults.map((item) => <LockedResultCard key={item.productId} item={item} sync={sync} />)}
               </div>

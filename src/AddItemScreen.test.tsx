@@ -70,3 +70,30 @@ describe('AddItemScreen search', () => {
     expect(screen.getByText(/Could not reach the server/)).toBeTruthy();
   });
 });
+
+describe('AddItemScreen sort and size filter', () => {
+  const eggs = [
+    price({ id: 'e12', itemName: 'Large Eggs 12', price: '1.79', quantity: 12, quantity_units: 'count' }),
+    price({ id: 'e18', itemName: 'Large Eggs 18', price: '2.29', quantity: 18, quantity_units: 'count' }),
+  ];
+  const names = () => screen.getAllByText(/^Large Eggs/).map((el) => el.textContent?.trim());
+
+  it('sorts by total or unit price and filters to the quantity asked for', async () => {
+    setOnline(false);
+    const user = userEvent.setup();
+    render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={eggs} />);
+    await runSearch('eggs');
+
+    await waitFor(() => expect(names()).toEqual(['Large Eggs 12', 'Large Eggs 18']));
+    await user.click(screen.getByRole('button', { name: 'Unit price' }));
+    expect(names()).toEqual(['Large Eggs 18', 'Large Eggs 12']);
+    expect(screen.getByText('13¢/ea')).toBeTruthy();
+
+    const qty = screen.getByRole('spinbutton');
+    await user.clear(qty);
+    await user.type(qty, '12');
+    await user.click(screen.getByRole('checkbox'));
+    expect(names()).toEqual(['Large Eggs 12']);
+    expect(screen.getByText('(1 hidden)')).toBeTruthy();
+  });
+});
