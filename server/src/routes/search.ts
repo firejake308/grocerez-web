@@ -68,22 +68,40 @@ export function searchRoutes(db: AppDb, entitlementsEnforced = false, now: () =>
       .innerJoin(stores, eq(priceReports.storeId, stores.id))
       .innerJoin(users, eq(priceReports.userId, users.id))
       .where(and(...conditions))
-      .orderBy(desc(priceReports.seq))
       .all();
 
-    // Exact match, inside the radius, newest report per (product, store).
-    const newest = new Map<string, ReportRow>();
+    // Exact match, inside the radius: which (product, store) pairs the query finds.
+    const matched = new Set<string>();
     const storesByProduct = new Map<string, Set<string>>();
     for (const row of rows) {
       if (!matchesQuery({ itemName: row.report.itemName, brand: row.report.brand, tags: JSON.parse(row.report.tags) as string[] }, q)) continue;
       if (location && (row.store.lat == null || row.store.lon == null || haversineMiles(location.lat, location.lon, row.store.lat, row.store.lon) > radiusMi)) continue;
       const productId = row.report.productId!;
       const key = `${productId}|${row.store.id}`;
-      if (newest.has(key)) continue;
-      newest.set(key, row);
+      if (matched.has(key)) continue;
+      matched.add(key);
       const seen = storesByProduct.get(productId) ?? new Set<string>();
       seen.add(row.store.id);
       storesByProduct.set(productId, seen);
+    }
+
+    // The newest report for each pair, by the day the price was seen (seq is upload order, so an old scan synced
+    // late has a high one). Looked up apart from the text match: a newer scan worded differently still replaces
+    // the old price.
+    const newest = new Map<string, ReportRow>();
+    if (matched.size > 0) {
+      const candidates: ReportRow[] = db
+        .select({ report: priceReports, store: stores, author: users })
+        .from(priceReports)
+        .innerJoin(stores, eq(priceReports.storeId, stores.id))
+        .innerJoin(users, eq(priceReports.userId, users.id))
+        .where(and(eq(priceReports.status, 'active'), inArray(priceReports.productId, [...storesByProduct.keys()])))
+        .orderBy(desc(priceReports.observedDate), desc(priceReports.seq))
+        .all();
+      for (const row of candidates) {
+        const key = `${row.report.productId}|${row.store.id}`;
+        if (matched.has(key) && !newest.has(key)) newest.set(key, row);
+      }
     }
 
     // A brand-new region's products should unlock promptly rather than wait for the periodic job.

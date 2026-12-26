@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ChevronLeft, Flag, ThumbsUp } from 'lucide-react';
 import { GroceryItem } from './PriceData';
 import PriceData from './PriceData';
-import { filterBySearchQuery, tokenize } from './searchUtils';
+import { filterBySearchQuery, newestPerListing, tokenize, withSameListing } from './searchUtils';
 import { tokensMatch } from '../shared/normalize';
 import type { LockedSummary } from '../shared/types';
 import PriceBadges from './PriceBadges';
@@ -195,9 +195,12 @@ const AddItemScreen = ({
       if (group) group.push(item);
       else groups.push([item]);
     }
-    return groups.map(g =>
+    const newestByName = groups.map(g =>
       g.reduce((best, cur) => (cur.date >= best.date ? cur : best))
     );
+    // The same store can be written several ways ("Walmart", "Walmart Supercenter @ 9410 Webb Chapel Road"),
+    // so collapse by the server's ids too; otherwise an old price survives under the other spelling.
+    return newestPerListing(newestByName);
   };
 
   const showResults = (items: PriceData[], query: string, locked: LockedSummary[] | null) => {
@@ -210,7 +213,10 @@ const AddItemScreen = ({
   };
 
   /** Searches the cache on this device: the user's own prices plus whatever community prices were synced. Works offline. */
-  const searchLocally = (query: string) => showResults(filterBySearchQuery(priceData ?? [], query), query, null);
+  const searchLocally = (query: string) => {
+    const pool = priceData ?? [];
+    showResults(withSameListing(pool, filterBySearchQuery(pool, query)), query, null);
+  };
 
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -227,7 +233,8 @@ const AddItemScreen = ({
     try {
       const remote = await sync.search(query);
       // The user's own prices (including ones not pushed yet) come from the device; the server's copy of them is dropped.
-      const own = filterBySearchQuery((priceData ?? []).filter((it) => it.origin !== 'community'), query);
+      const ownPool = (priceData ?? []).filter((it) => it.origin !== 'community');
+      const own = withSameListing(ownPool, [...filterBySearchQuery(ownPool, query), ...remote.items]);
       const ownIds = new Set(own.map((it) => it.id));
       showResults([...own, ...remote.items.filter((it) => !ownIds.has(it.id))], query, remote.locked);
     } catch {

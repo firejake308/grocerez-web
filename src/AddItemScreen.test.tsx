@@ -69,4 +69,45 @@ describe('AddItemScreen search', () => {
     await waitFor(() => expect(screen.getByText('Cached Bananas')).toBeTruthy());
     expect(screen.getByText(/Could not reach the server/)).toBeTruthy();
   });
+
+  describe('only the newest price per product and store', () => {
+    const ids = { productId: 'eggs', storeId: 'walmart-webb-chapel', itemName: 'Large White Eggs', brand: 'Great Value' };
+    const old1 = price({ ...ids, id: 'o1', store: 'Walmart', price: '1.47', date: '2026-07-20' });
+    const old2 = price({ ...ids, id: 'o2', store: 'Walmart Supercenter', price: '1.47', date: '2026-08-01' });
+    const recent = price({ ...ids, id: 'n', store: 'Walmart Supercenter @ 9410 Webb Chapel Road', price: '1.97', date: '2026-12-04' });
+
+    const expectOnlyRecent = async () => {
+      await waitFor(() => expect(screen.getByText('$1.97')).toBeTruthy());
+      expect(screen.queryByText('$1.47')).toBeNull();
+      expect(screen.getAllByRole('radio')).toHaveLength(1);
+    };
+
+    it('replaces old prices when the store name was written differently', async () => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[recent, old1, old2]} sync={fakeSync(vi.fn() as never)} />);
+      await runSearch('eggs');
+      await expectOnlyRecent();
+    });
+
+    it('replaces an old price with a newer scan whose wording does not match the search', async () => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[old1, { ...recent, itemName: 'Grade A Large White' }]} />);
+      await runSearch('eggs');
+      await expectOnlyRecent();
+    });
+
+    it('replaces the user\'s own old price with a newer community report', async () => {
+      const search = vi.fn(async () => ({ items: [{ ...recent, origin: 'community' as const }], locked: [], truncated: false }));
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[old1, old2]} sync={fakeSync(search)} />);
+      await runSearch('eggs');
+      await expectOnlyRecent();
+    });
+
+    it('keeps an older price from a different store', async () => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[{ ...old1, storeId: 'other' }, recent]} />);
+      await runSearch('eggs');
+      await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2));
+    });
+  });
 });
