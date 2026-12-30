@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ChevronLeft, Flag, ThumbsUp } from 'lucide-react';
 import { GroceryItem } from './PriceData';
 import PriceData from './PriceData';
-import { filterBySearchQuery, newestPerListing, tokenize, withSameListing } from './searchUtils';
+import { filterBySearchQuery, newestPerListing, sameNamedStore, tokenize, withSameListing } from './searchUtils';
 import { tokensMatch } from '../shared/normalize';
 import type { LockedSummary } from '../shared/types';
 import PriceBadges from './PriceBadges';
@@ -188,7 +188,7 @@ const AddItemScreen = ({
     for (const item of items) {
       const key = itemKey(item);
       const group = groups.find(g =>
-        g[0].store === item.store &&
+        sameNamedStore(g[0], item) &&
         sameBrand(g[0], item) &&
         jaccard(itemKey(g[0]), key) >= 0.5
       );

@@ -35,3 +35,30 @@ export const newestPerListing = (items: PriceData[]): PriceData[] => {
   }
   return [...newest.values()];
 };
+
+/** GPS readings around one big store can differ by this much, enough to give it two server store ids. */
+const SAME_STORE_METERS = 300;
+
+const metersApart = (a: PriceData, b: PriceData): number | null => {
+  if (typeof a.latitude !== 'number' || typeof a.longitude !== 'number' || typeof b.latitude !== 'number' || typeof b.longitude !== 'number') return null;
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.latitude - a.latitude) * rad) / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+};
+
+/**
+ * Whether two scans with the same store name are from the same physical store.
+ * A chain name alone never proves it (every city has a "Walmart Supercenter"),
+ * so when location is known for only one of them they are kept apart.
+ */
+export const sameNamedStore = (a: PriceData, b: PriceData): boolean => {
+  if (a.store !== b.store) return false;
+  if (a.storeId && a.storeId === b.storeId) return true;
+  const meters = metersApart(a, b);
+  if (meters !== null) return meters <= SAME_STORE_METERS;
+  if (a.store.includes('@')) return true; // the name includes the street address
+  const located = (it: PriceData) => Boolean(it.storeId) || typeof it.latitude === 'number';
+  return !located(a) && !located(b); // old scans with no location at all: the name is all there is
+};

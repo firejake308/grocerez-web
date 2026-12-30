@@ -109,5 +109,30 @@ describe('AddItemScreen search', () => {
       await runSearch('eggs');
       await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2));
     });
+
+    const dallas = { latitude: 32.8627, longitude: -96.8569 };
+    const sanAntonio = { latitude: 29.4241, longitude: -98.4936 };
+    const sameName = { ...ids, store: 'Walmart Supercenter' };
+    const older = price({ ...sameName, id: 'a', price: '1.47', date: '2026-07-20' });
+    const newer = price({ ...sameName, id: 'b', price: '1.97', date: '2026-12-04' });
+    const rowsFor = async (items: PriceData[]) => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={items} />);
+      await runSearch('eggs');
+      await waitFor(() => expect(screen.getByText('$1.97')).toBeTruthy());
+      return screen.getAllByRole('radio').length;
+    };
+
+    it.each([
+      ['store ids differ', { storeId: 'san-antonio' }, { storeId: 'dallas' }],
+      ['coordinates are far apart', { storeId: undefined, ...sanAntonio }, { storeId: undefined, ...dallas }],
+      ['only one has a known location', { storeId: undefined }, { storeId: 'dallas' }],
+    ])('keeps same-named stores in different cities apart when %s', async (_, a, b) => {
+      expect(await rowsFor([{ ...older, ...a }, { ...newer, ...b }])).toBe(2);
+    });
+
+    it('still replaces the old price when GPS drift gave one store two ids', async () => {
+      expect(await rowsFor([{ ...older, storeId: 's1', ...dallas }, { ...newer, storeId: 's2', latitude: dallas.latitude + 0.001, longitude: dallas.longitude }])).toBe(1);
+    });
   });
 });
