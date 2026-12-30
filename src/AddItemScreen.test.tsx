@@ -134,5 +134,19 @@ describe('AddItemScreen search', () => {
     it('still replaces the old price when GPS drift gave one store two ids', async () => {
       expect(await rowsFor([{ ...older, storeId: 's1', ...dallas }, { ...newer, storeId: 's2', latitude: dallas.latitude + 0.001, longitude: dallas.longitude }])).toBe(1);
     });
+
+    it.each([
+      ['by product id', { productId: 'eggs-18' }, {}],
+      ['by size, before the server has assigned ids', { productId: undefined, storeId: undefined }, { productId: undefined, storeId: undefined }],
+    ])('does not let a newer 18-count carton hide the dozen or revive its old price (%s)', async (_, big, dozen) => {
+      const at = { store: recent.store, quantity: 12, quantity_units: 'count', ...dozen };
+      expect(await rowsFor([
+        { ...old2, ...at },
+        { ...recent, ...at },
+        { ...recent, ...at, id: 'big', itemName: 'Large Eggs', price: '2.92', date: '2026-12-06', quantity: 18, ...big },
+      ])).toBe(2);
+      expect(screen.getByText('$2.92')).toBeTruthy();
+      expect(screen.queryByText('$1.47')).toBeNull();
+    });
   });
 });

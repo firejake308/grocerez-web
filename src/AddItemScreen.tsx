@@ -183,14 +183,20 @@ const AddItemScreen = ({
     return !ba || !bb || ba === bb;
   };
 
+  /** The server's product id decides when both have one; similar names alone would let an 18-count carton replace a dozen. */
+  const sameItem = (a: PriceData, b: PriceData, bKey: Set<string>) => {
+    if (a.productId && b.productId) return a.productId === b.productId;
+    const sizesDiffer = a.quantity_units === b.quantity_units && a.quantity !== b.quantity;
+    return !sizesDiffer && sameBrand(a, b) && jaccard(itemKey(a), bKey) >= 0.5;
+  };
+
   const deduplicateByRecency = (items: PriceData[]): PriceData[] => {
     const groups: PriceData[][] = [];
     for (const item of items) {
       const key = itemKey(item);
       const group = groups.find(g =>
         sameNamedStore(g[0], item) &&
-        sameBrand(g[0], item) &&
-        jaccard(itemKey(g[0]), key) >= 0.5
+        sameItem(g[0], item, key)
       );
       if (group) group.push(item);
       else groups.push([item]);
