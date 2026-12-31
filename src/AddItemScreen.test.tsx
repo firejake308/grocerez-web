@@ -150,3 +150,70 @@ describe('AddItemScreen search', () => {
     });
   });
 });
+
+describe('AddItemScreen sort and size filter', () => {
+  const eggs = [
+    price({ id: 'e12', itemName: 'Large Eggs 12', price: '1.79', quantity: 12, quantity_units: 'count' }),
+    price({ id: 'e18', itemName: 'Large Eggs 18', price: '2.29', quantity: 18, quantity_units: 'count' }),
+  ];
+  const names = () => screen.getAllByText(/^Large Eggs/).map((el) => el.textContent?.trim());
+
+  it('sorts by total or unit price and filters to the quantity asked for', async () => {
+    setOnline(false);
+    const user = userEvent.setup();
+    render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={eggs} />);
+    await runSearch('eggs');
+
+    await waitFor(() => expect(names()).toEqual(['Large Eggs 12', 'Large Eggs 18']));
+    await user.click(screen.getByRole('button', { name: 'Unit price' }));
+    expect(names()).toEqual(['Large Eggs 18', 'Large Eggs 12']);
+    expect(screen.getByText('13¢/ea')).toBeTruthy();
+
+    // The size filter starts at the cheapest package's size, unchecked.
+    const qty = screen.getByRole('spinbutton', { name: 'Package size' }) as HTMLInputElement;
+    expect(qty.value).toBe('12');
+    const unitPicker = screen.getByRole('combobox', { name: 'Package unit' }) as HTMLSelectElement;
+    expect(unitPicker.value).toBe('items');
+    expect([...unitPicker.options].map((o) => o.value)).toEqual(['items']); // only units these results come in
+    await user.click(screen.getByRole('checkbox'));
+    expect(names()).toEqual(['Large Eggs 12']);
+    expect(screen.getByText('(1 hidden)')).toBeTruthy();
+
+    // Changing the size filters to it.
+    await user.click(screen.getByRole('checkbox'));
+    await user.clear(qty);
+    await user.type(qty, '18');
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(names()).toEqual(['Large Eggs 18']);
+  });
+
+  it('adds the picked package\'s size to the list', async () => {
+    setOnline(false);
+    const onSave = vi.fn();
+    render(<AddItemScreen onBack={() => {}} onSave={onSave} priceData={eggs} />);
+    await runSearch('eggs');
+    await waitFor(() => expect(names()).toHaveLength(2));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add to List' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Large Eggs 12', quantity: 12, unit: 'count' }));
+  });
+});
+
+describe('AddItemScreen mixed units', () => {
+  it('compares shakes per item and shows a single bottle\'s price per fl oz and per item', async () => {
+    setOnline(false);
+    const user = userEvent.setup();
+    const shakes = [
+      price({ id: 'core', itemName: 'Shake Core', store: 'Target', price: '3.99', quantity: 14, quantity_units: 'fluid ounce' }),
+      price({ id: 'rockin', itemName: 'Shake Rockin', store: 'Kroger', price: '4.79', quantity: 1, quantity_units: 'bottle' }),
+      price({ id: 'premier', itemName: 'Shake Premier', store: 'HEB', price: '8.58', quantity: 4, quantity_units: 'count' }),
+    ];
+    render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={shakes} />);
+    await runSearch('shake');
+    await waitFor(() => expect(screen.getAllByText(/^Shake /)).toHaveLength(3));
+
+    expect(screen.getByText('29¢/fl oz')).toBeTruthy();
+    expect(screen.getByText('$3.99/ea')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Unit price' }));
+    expect(screen.getAllByText(/^Shake /).map((el) => el.textContent?.trim())).toEqual(['Shake Premier', 'Shake Core', 'Shake Rockin']);
+  });
+});
