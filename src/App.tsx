@@ -13,6 +13,7 @@ import { useSync } from './sync/useSync';
 import { syncEnabled } from './sync/config';
 import { excludeOwnReports } from './excludeOwnReports';
 import { track } from './analytics';
+import { describeMembership } from './sync/membership';
 
 type Screen = 'home' | 'scanner' | 'addItem' | 'allPrices' | 'edit' | 'sync' | 'productPrices';
 
@@ -192,6 +193,12 @@ const App = () => {
     reader.readAsText(file);
   };
 
+  // Checkout needs a signed-in account, and there's nothing to sell a subscriber.
+  const entitlement = sync.enabled && sync.auth ? sync.profile?.entitlement : undefined;
+  const scannerSubscribe = entitlement && describeMembership(entitlement).canSubscribe
+    ? { priceCents: entitlement.priceCents, onCheckout: sync.checkoutSubscription }
+    : undefined;
+
   const editingItem = editingId ? priceData.find((item) => item.id === editingId) : undefined;
 
   return (
@@ -233,6 +240,7 @@ const App = () => {
         <PriceScanner
           onBack={() => window.history.back()}
           onSave={handleSavePriceData}
+          subscribe={scannerSubscribe}
         />
       )}
 

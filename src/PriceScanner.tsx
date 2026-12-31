@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Camera, ArrowLeft } from 'lucide-react';
 import PriceData from './PriceData';
 import ProductDetails from './ProductDetails';
+import SubscribePrompt from './SubscribePrompt';
 import { parsePriceImage } from './parsePriceImage';
 import { track } from './analytics';
 import { newReportId } from '../shared/ids';
@@ -11,7 +12,12 @@ import { SYNC_API_URL, syncEnabled } from './sync/config';
 import { localSyncStorage } from './sync/storage';
 import type { ProductMatchCandidate } from '../shared/types';
 
-const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceData: PriceData) => void}) => {
+const PriceScanner = ({ onBack, onSave, subscribe }: {
+  onBack: VoidFunction;
+  onSave: (priceData: PriceData) => void;
+  /** Shown on the processing screen; omitted for subscribers, signed-out users, and when billing isn't set up. */
+  subscribe?: { priceCents: number; onCheckout: () => Promise<string> };
+}) => {
   // Track current step in the scanning process
   const [scanStep, setScanStep] = useState<'price' | 'product' | 'processing' | 'error' | 'details'>('price');
   
@@ -396,14 +402,7 @@ const PriceScanner = ({ onBack, onSave }: {onBack: VoidFunction; onSave: (priceD
           <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-white mb-8"></div>
           <h2 className="text-white text-xl font-semibold mb-2">Processing your price...</h2>
           <p className="text-gray-400 text-center mb-8">This might take a few moments</p>
-            <div className="bg-gray-800 p-6 rounded-lg max-w-sm text-center">
-              <p className="text-gray-300 mb-4">
-                Tired of waiting? Upgrade to Pro and get access to faster models
-              </p>
-              <button className="bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-6 rounded-lg transition-colors">
-                Upgrade to Pro
-              </button>
-            </div>
+          {subscribe && <SubscribePrompt priceCents={subscribe.priceCents} onCheckout={subscribe.onCheckout} />}
         </div>
       </div>
     );
