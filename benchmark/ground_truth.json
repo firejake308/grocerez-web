@@ -481,8 +481,7 @@
     "price": 1.47,
     "is_sale": true,
     "sale_end_date": "2027-01-05",
-    "quantity": 12,
-    "quantityUnits": "count",
-    "_source": "user added: Lucerne Large Grade AA eggs, 12 ct, Safeway-family shelf tag: regular 1.79 ea plus a 'for U Digital Coupon' 1.47 ea (Limit 6, One time, Thru 01/05/2027, scan barcode with app). User says correct price is 1.47 as long as the model flags it as a sale (isSale true) ending 2027-01-05, graded by the sale_end_date check (isSale + saleEndDate). Note the image order is price tag first / product second in the upload; saved as 128 = product, 129 = tag to keep the even=item, odd=price convention. required_terms, brand and quantity are my inference, not user-confirmed - flag if wrong."
+    "quantity_allowed": [{"quantity": 12, "quantityUnits": "count"}, {"quantity": 1, "quantityUnits": "dozen"}],
+    "_source": "user added: Lucerne Large Grade AA eggs, 12 ct, Safeway-family shelf tag: regular 1.79 ea plus a 'for U Digital Coupon' 1.47 ea (Limit 6, One time, Thru 01/05/2027, scan barcode with app). User says correct price is 1.47 as long as the model flags it as a sale (isSale true) ending 2027-01-05, graded by the sale_end_date check (isSale + saleEndDate). Note the image order is price tag first / product second in the upload; saved as 128 = product, 129 = tag to keep the even=item, odd=price convention. required_terms, brand and quantity are user-confirmed; quantity accepts either 12 count or 1 dozen."
   }
 }
