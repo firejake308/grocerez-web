@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { formatMonthlyPrice } from './sync/membership';
 import { track } from './analytics';
 
 /**
@@ -14,14 +13,13 @@ import { track } from './analytics';
  * button is a link that opens the account screen in a new tab instead, for
  * the same reason: the scan keeps going here.
  */
-type Props = { priceCents: number } & (
+type Props =
   | { onCheckout: () => Promise<string>; signInHref?: undefined }
-  | { signInHref: string; onCheckout?: undefined }
-);
+  | { signInHref: string; onCheckout?: undefined };
 
 const buttonClass = 'bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-6 rounded-lg transition-colors';
 
-const SubscribePrompt = ({ priceCents, onCheckout, signInHref }: Props) => {
+const SubscribePrompt = ({ onCheckout, signInHref }: Props) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
@@ -48,7 +46,7 @@ const SubscribePrompt = ({ priceCents, onCheckout, signInHref }: Props) => {
   return (
     <div className="bg-gray-800 p-6 rounded-lg max-w-sm text-center">
       <p className="text-gray-300 mb-4">
-        While you wait: see every price other shoppers have shared, not just the most popular items, for {formatMonthlyPrice(priceCents)}.
+        Tired of waiting? Subscribe and get access to faster models
       </p>
       {signInHref ? (
         <a href={signInHref} target="_blank" rel="noopener" onClick={() => track('subscribe_signin_opened')} className={`inline-block ${buttonClass}`}>

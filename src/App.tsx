@@ -13,7 +13,7 @@ import { useSync } from './sync/useSync';
 import { syncEnabled } from './sync/config';
 import { excludeOwnReports } from './excludeOwnReports';
 import { track } from './analytics';
-import { DEFAULT_PRICE_CENTS, describeMembership } from './sync/membership';
+import { describeMembership } from './sync/membership';
 
 type Screen = 'home' | 'scanner' | 'addItem' | 'allPrices' | 'edit' | 'sync' | 'productPrices';
 
@@ -210,9 +210,9 @@ const App = () => {
   const scannerSubscribe = !sync.enabled
     ? undefined
     : !sync.auth
-      ? { priceCents: DEFAULT_PRICE_CENTS, signInHref: ACCOUNT_LINK }
+      ? { signInHref: ACCOUNT_LINK }
       : entitlement && describeMembership(entitlement).canSubscribe
-        ? { priceCents: entitlement.priceCents, onCheckout: sync.checkoutSubscription }
+        ? { onCheckout: sync.checkoutSubscription }
         : undefined;
 
   const editingItem = editingId ? priceData.find((item) => item.id === editingId) : undefined;
