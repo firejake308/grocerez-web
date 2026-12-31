@@ -41,3 +41,15 @@ describe('SubscribePrompt', () => {
     expect((screen.getByRole('button', { name: 'Subscribe' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe('SubscribePrompt for signed-out users', () => {
+  it('links to the account screen in a new tab instead of starting checkout', () => {
+    const open = vi.spyOn(window, 'open');
+    render(<SubscribePrompt priceCents={199} signInHref="/?open=account" />);
+    const link = screen.getByRole('link', { name: 'Subscribe' }) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/?open=account');
+    expect(link.target).toBe('_blank');
+    expect(screen.getByText(/Sign in first/)).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+  });
+});

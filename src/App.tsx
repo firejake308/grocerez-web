@@ -13,9 +13,13 @@ import { useSync } from './sync/useSync';
 import { syncEnabled } from './sync/config';
 import { excludeOwnReports } from './excludeOwnReports';
 import { track } from './analytics';
-import { describeMembership } from './sync/membership';
+import { DEFAULT_PRICE_CENTS, describeMembership } from './sync/membership';
 
 type Screen = 'home' | 'scanner' | 'addItem' | 'allPrices' | 'edit' | 'sync' | 'productPrices';
+
+/** `?open=account` opens the account screen on load (the scanner's Subscribe link for signed-out users opens it in a new tab). */
+export const ACCOUNT_LINK = '/?open=account';
+const openedAccount = () => new URLSearchParams(window.location.search).get('open') === 'account';
 
 const push = (screen: Screen, state?: Record<string, unknown>) => {
   window.history.pushState({ screen, ...state }, '');
@@ -26,7 +30,7 @@ const App = () => {
     return data.map(({ priceImage: _, productImage: __, ...rest }) => rest);
   };
 
-  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
+  const [currentScreen, setCurrentScreen] = useState<Screen>(() => (syncEnabled() && openedAccount() ? 'sync' : 'home'));
   const [priceData, setPriceData] = useState<PriceData[]>(() => {
     const savedData = localStorage.getItem('priceData');
     if (!savedData) {
@@ -64,6 +68,13 @@ const App = () => {
   // Seed the initial history entry so there's always something to pop back to
   useEffect(() => {
     window.history.replaceState({ screen: 'home' }, '');
+    if (openedAccount()) {
+      // Drop the parameter, and leave home underneath so Back works.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('open');
+      window.history.replaceState({ screen: 'home' }, '', url);
+      if (syncEnabled()) push('sync');
+    }
 
     const onPopState = (e: PopStateEvent) => {
       const screen: Screen = e.state?.screen ?? 'home';
@@ -193,11 +204,16 @@ const App = () => {
     reader.readAsText(file);
   };
 
-  // Checkout needs a signed-in account, and there's nothing to sell a subscriber.
+  // Signed in: straight to checkout, unless there's nothing to sell (a subscriber, or billing not set up).
+  // Signed out: checkout needs an account, so the button opens the account screen instead.
   const entitlement = sync.enabled && sync.auth ? sync.profile?.entitlement : undefined;
-  const scannerSubscribe = entitlement && describeMembership(entitlement).canSubscribe
-    ? { priceCents: entitlement.priceCents, onCheckout: sync.checkoutSubscription }
-    : undefined;
+  const scannerSubscribe = !sync.enabled
+    ? undefined
+    : !sync.auth
+      ? { priceCents: DEFAULT_PRICE_CENTS, signInHref: ACCOUNT_LINK }
+      : entitlement && describeMembership(entitlement).canSubscribe
+        ? { priceCents: entitlement.priceCents, onCheckout: sync.checkoutSubscription }
+        : undefined;
 
   const editingItem = editingId ? priceData.find((item) => item.id === editingId) : undefined;
 

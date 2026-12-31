@@ -15,8 +15,8 @@ import type { ProductMatchCandidate } from '../shared/types';
 const PriceScanner = ({ onBack, onSave, subscribe }: {
   onBack: VoidFunction;
   onSave: (priceData: PriceData) => void;
-  /** Shown on the processing screen; omitted for subscribers, signed-out users, and when billing isn't set up. */
-  subscribe?: { priceCents: number; onCheckout: () => Promise<string> };
+  /** Shown on the processing screen: checkout when signed in, a link to the account screen when signed out; omitted for subscribers and when billing isn't set up. */
+  subscribe?: React.ComponentProps<typeof SubscribePrompt>;
 }) => {
   // Track current step in the scanning process
   const [scanStep, setScanStep] = useState<'price' | 'product' | 'processing' | 'error' | 'details'>('price');
@@ -402,7 +402,7 @@ const PriceScanner = ({ onBack, onSave, subscribe }: {
           <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-white mb-8"></div>
           <h2 className="text-white text-xl font-semibold mb-2">Processing your price...</h2>
           <p className="text-gray-400 text-center mb-8">This might take a few moments</p>
-          {subscribe && <SubscribePrompt priceCents={subscribe.priceCents} onCheckout={subscribe.onCheckout} />}
+          {subscribe && <SubscribePrompt {...subscribe} />}
         </div>
       </div>
     );

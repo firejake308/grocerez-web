@@ -39,6 +39,7 @@ export type AnalyticsEvent =
   | 'report_saved'
   | 'signin_code_requested'
   | 'signin_completed'
+  | 'subscribe_signin_opened'
   | 'checkout_started'
   | 'subscribed';
 
