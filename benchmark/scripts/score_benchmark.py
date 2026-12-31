@@ -15,7 +15,8 @@ rounds of review):
     via same-family unit conversion (volume<->volume, weight<->weight).
     quantityUnits: null means the unit is intentionally left ungraded.
   - sale end date check (only when ground truth has "sale_end_date": "YYYY-MM-DD",
-    where a blank is ABSTAIN and a different date is FAIL, or "no_sale_end_date": true):
+    where a blank is ABSTAIN and a different date is FAIL; "is_sale": true/false likewise
+    grades the isSale flag, and the worst of the two outcomes counts; or "no_sale_end_date": true):
     the tag shows no sale end date, so any non-empty saleEndDate is a FAIL
     (a hallucinated date, e.g. the tag's "date printed" stamp mistaken for an
     expiry). Omitting it is the correct answer, so it scores PASS, not ABSTAIN.
@@ -189,20 +190,46 @@ def grade_quantity(gt, r):
     return FAIL, f"quantity {model_qty} {r.get('quantityUnits')} not in {allowed}"
 
 
+def parse_bool(v):
+    if isinstance(v, bool):
+        return v
+    t = str(v or "").strip().lower()
+    return True if t == "true" else False if t == "false" else None
+
+
 def grade_sale_end_date(gt, r):
+    """Grades the sale fields: saleEndDate, and isSale when ground truth has is_sale."""
     model_date = str(r.get("saleEndDate") or "").strip()
     if gt.get("no_sale_end_date"):
         if not model_date:
             return PASS, ""
         return FAIL, f"saleEndDate '{model_date}' reported but the tag shows no sale end date"
     expected = gt.get("sale_end_date")
-    if not expected:
+    expected_sale = gt.get("is_sale")
+    if not expected and expected_sale is None:
         return NA, ""
-    if not model_date:
-        return ABSTAIN, "no saleEndDate extracted"
-    if model_date[:10] == expected:
-        return PASS, ""
-    return FAIL, f"saleEndDate '{model_date}' != '{expected}'"
+    outcomes = []
+    if expected:
+        if not model_date:
+            outcomes.append((ABSTAIN, "no saleEndDate extracted"))
+        elif model_date[:10] == expected:
+            outcomes.append((PASS, ""))
+        else:
+            outcomes.append((FAIL, f"saleEndDate '{model_date}' != '{expected}'"))
+    if expected_sale is not None:
+        model_sale = parse_bool(r.get("isSale"))
+        if model_sale is None:
+            outcomes.append((ABSTAIN, "no isSale extracted"))
+        elif model_sale == expected_sale:
+            outcomes.append((PASS, ""))
+        else:
+            outcomes.append((FAIL, f"isSale {model_sale} != {expected_sale}"))
+    # Worst outcome wins: any FAIL fails, else any ABSTAIN abstains.
+    for level in (FAIL, ABSTAIN):
+        reasons = [why for o, why in outcomes if o == level]
+        if reasons:
+            return level, "; ".join(reasons)
+    return PASS, ""
 
 
 def main():

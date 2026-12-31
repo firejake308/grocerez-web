@@ -474,5 +474,15 @@
     "sale_end_date": "2027-01-05",
     "quantity_allowed": [{"quantity": 20, "quantityUnits": "ounce"}],
     "_source": "user added: Mrs Baird's Butter Bread, Tom Thumb shelf tag. Tag shows a regular price of 4.49 and a yellow 'Member Price!' of 3.49 'Save $1.00', 'Thru Tue. Jan. 05 /27'. Tom Thumb's membership is free, so per the card_or_membership_price policy the with-membership price 3.49 is correct. Sale end date is 2027-01-05 (production model got the date wrong). itemName only needs 'bread' and 'Baird' somewhere in the itemName + brand + tags pool. Quantity 20 ounce (tag '20 OZ', bag '1 LB 4 OZ') is my inference, not user-confirmed - flag if wrong."
+  },
+  "item_128": {
+    "required_terms": ["large", "eggs"],
+    "brand_allowed": ["Lucerne"],
+    "price": 1.47,
+    "is_sale": true,
+    "sale_end_date": "2027-01-05",
+    "quantity": 12,
+    "quantityUnits": "count",
+    "_source": "user added: Lucerne Large Grade AA eggs, 12 ct, Safeway-family shelf tag: regular 1.79 ea plus a 'for U Digital Coupon' 1.47 ea (Limit 6, One time, Thru 01/05/2027, scan barcode with app). User says correct price is 1.47 as long as the model flags it as a sale (isSale true) ending 2027-01-05, graded by the sale_end_date check (isSale + saleEndDate). Note the image order is price tag first / product second in the upload; saved as 128 = product, 129 = tag to keep the even=item, odd=price convention. required_terms, brand and quantity are my inference, not user-confirmed - flag if wrong."
   }
 }
