@@ -21,6 +21,8 @@ import {
   redeemFreeMonth,
   regionKey,
   revokeCreditForReport,
+  DEFAULT_FREE_TIER_PRODUCT_COUNT,
+  setFreeTierProductCount,
 } from '../entitlements.js';
 
 const KROGER = { lat: 32.9, lon: -97.2 };
@@ -297,11 +299,36 @@ describe('computeFreeTier / freeTierProductIds', () => {
     computeFreeTier(db, KROGER.lat, KROGER.lon, 50, now);
     const ids = freeTierProductIds(db, KROGER.lat, KROGER.lon, 50);
     expect(ids.has(popular)).toBe(true);
-    expect(ids.has(rare)).toBe(true); // fewer than FREE_TIER_PRODUCT_COUNT candidates -> everything included
+    expect(ids.has(rare)).toBe(true); // fewer than N candidates -> everything included
 
     const rows = db.select().from(freeTierProducts).where(eq(freeTierProducts.regionKey, regionKey(KROGER.lat, KROGER.lon, 50))).all();
     const byId = Object.fromEntries(rows.map((r) => [r.productId, r.rank]));
     expect(byId[popular]).toBeLessThan(byId[rare]);
+  });
+
+  describe('with a configured free-set size', () => {
+    afterEach(() => setFreeTierProductCount(DEFAULT_FREE_TIER_PRODUCT_COUNT));
+
+    it('keeps the top N for whatever N is set, and rejects nonsense', () => {
+      const store = seedStore(db, KROGER.lat, KROGER.lon);
+      const user = seedUser(db);
+      const ids = Array.from({ length: 40 }, (_, i) => {
+        const p = seedProduct(db, `Item ${i}`);
+        seedReport(db, user, p, store);
+        return p;
+      });
+
+      computeFreeTier(db, KROGER.lat, KROGER.lon, 50, now);
+      expect(freeTierProductIds(db, KROGER.lat, KROGER.lon, 50).size).toBe(DEFAULT_FREE_TIER_PRODUCT_COUNT);
+
+      setFreeTierProductCount(500);
+      // A set smaller than the new N is "young", so the on-demand refresh recomputes it right away.
+      ensureFreeTierFresh(db, KROGER.lat, KROGER.lon, 50, now);
+      expect(freeTierProductIds(db, KROGER.lat, KROGER.lon, 50)).toEqual(new Set(ids));
+
+      expect(() => setFreeTierProductCount(0)).toThrow();
+      expect(() => setFreeTierProductCount(Number.NaN)).toThrow();
+    });
   });
 
   /** 25 products with one reporter each (score 1) plus a 26th with three reporters; returns the extras. */

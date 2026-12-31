@@ -318,6 +318,26 @@ How access is decided:
 | contributor | Redeeming **200 credits** for one free month | 30 days; redemptions stack |
 | public | Everyone else | The free-tier products only; the rest show as locked teasers |
 
+**How much the public tier sees** is `FREE_TIER_PRODUCT_COUNT` (default 25):
+the N most-searched products in each region (ties go to the most widely
+reported). A product in any region's top N is visible everywhere. A region
+with fewer products than N shows all of them. To keep enforcement on while
+hiding very little, set N just below how many products have recent reports,
+so only the least-searched handful are locked:
+
+```bash
+sqlite3 data/grocerez.db "select count(distinct product_id) from price_reports
+  where status = 'active' and created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')"
+# e.g. 180 -> set FREE_TIER_PRODUCT_COUNT=170 in .env, then:
+docker compose up -d --no-deps api
+```
+
+Raising N applies at once: every region is below the new N, so it's
+recomputed on the next request. Lowering it takes up to a day (the daily
+ranking snapshot), and a product that entered the set in the last 7 days stays
+in it until that floor passes. Revisit N as the catalog grows; it doesn't
+scale on its own. The dev API reads `DEV_FREE_TIER_PRODUCT_COUNT` instead.
+
 Credits: each verified, non-redundant price report earns 10 credits (at most 10
 such reports a day). Credits expire 90 days after they are earned. Redeeming is
 manual (`POST /api/billing/redeem-credits`, the "Redeem" button) and is
