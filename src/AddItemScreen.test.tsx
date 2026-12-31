@@ -93,8 +93,8 @@ describe('AddItemScreen sort and size filter', () => {
     const qty = screen.getByRole('spinbutton', { name: 'Package size' }) as HTMLInputElement;
     expect(qty.value).toBe('12');
     const unitPicker = screen.getByRole('combobox', { name: 'Package unit' }) as HTMLSelectElement;
-    expect(unitPicker.value).toBe('count');
-    expect([...unitPicker.options].map((o) => o.value)).toEqual(['count']); // only units these results come in
+    expect(unitPicker.value).toBe('items');
+    expect([...unitPicker.options].map((o) => o.value)).toEqual(['items']); // only units these results come in
     await user.click(screen.getByRole('checkbox'));
     expect(names()).toEqual(['Large Eggs 12']);
     expect(screen.getByText('(1 hidden)')).toBeTruthy();
@@ -115,5 +115,25 @@ describe('AddItemScreen sort and size filter', () => {
     await waitFor(() => expect(names()).toHaveLength(2));
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add to List' }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Large Eggs 12', quantity: 12, unit: 'count' }));
+  });
+});
+
+describe('AddItemScreen mixed units', () => {
+  it('compares shakes per item and shows a single bottle\'s price per fl oz and per item', async () => {
+    setOnline(false);
+    const user = userEvent.setup();
+    const shakes = [
+      price({ id: 'core', itemName: 'Shake Core', store: 'Target', price: '3.99', quantity: 14, quantity_units: 'fluid ounce' }),
+      price({ id: 'rockin', itemName: 'Shake Rockin', store: 'Kroger', price: '4.79', quantity: 1, quantity_units: 'bottle' }),
+      price({ id: 'premier', itemName: 'Shake Premier', store: 'HEB', price: '8.58', quantity: 4, quantity_units: 'count' }),
+    ];
+    render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={shakes} />);
+    await runSearch('shake');
+    await waitFor(() => expect(screen.getAllByText(/^Shake /)).toHaveLength(3));
+
+    expect(screen.getByText('29¢/fl oz')).toBeTruthy();
+    expect(screen.getByText('$3.99/ea')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Unit price' }));
+    expect(screen.getAllByText(/^Shake /).map((el) => el.textContent?.trim())).toEqual(['Shake Premier', 'Shake Core', 'Shake Rockin']);
   });
 });

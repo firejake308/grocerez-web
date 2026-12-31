@@ -10,8 +10,7 @@ import type { SyncController } from './sync/useSync';
 import { SignInRequiredError } from './sync/useSync';
 import { formatMonthlyPrice } from './sync/membership';
 import type { FlagReason, VoteState } from './sync/api';
-import { filterBySize, itemSize, priceCents, sizeFieldsFor, sortResults, unitOptions, unitPrice, type SortMode } from './unitPrice';
-import { compareQuantities } from '../shared/units';
+import { comparisonBasis, filterBySize, perItemPrice, priceCents, sizeFieldsFor, sizesDiffer, sortResults, unitOptions, unitPrice, type SortMode } from './unitPrice';
 
 const FLAG_REASONS: { value: FlagReason; label: string }[] = [
   { value: 'wrong_price', label: 'Price is wrong' },
@@ -184,7 +183,7 @@ const AddItemScreen = ({
         g[0].store === item.store &&
         sameBrand(g[0], item) &&
         jaccard(itemKey(g[0]), key) >= 0.5 &&
-        compareQuantities(itemSize(g[0]), itemSize(item)) !== 'different'
+        !sizesDiffer(g[0], item)
       );
       if (group) group.push(item);
       else groups.push([item]);
@@ -278,8 +277,11 @@ const AddItemScreen = ({
   const visibleResults = useMemo(() => {
     if (!liveResults) return null;
     const filtered = sizeOnly ? filterBySize(liveResults, quantity, unit) : liveResults;
-    return sortResults(filtered, sortMode, unit);
+    return sortResults(filtered, sortMode);
   }, [liveResults, sizeOnly, quantity, unit, sortMode]);
+
+  /** Per item when the shown results mix counts, bottles and fluid ounces; per amount when they're all weights or all volumes. */
+  const basis = useMemo(() => comparisonBasis(visibleResults ?? []), [visibleResults]);
 
   const selected = visibleResults?.find((r) => r.id === selectedId) ?? visibleResults?.[0] ?? null;
 
@@ -347,7 +349,7 @@ const AddItemScreen = ({
                 <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={sizeOnly} onChange={(e) => setSizeOnly(e.target.checked)} />
-                    Only
+                    Only packages of
                   </label>
                   <input
                     type="number"
@@ -366,7 +368,6 @@ const AddItemScreen = ({
                   >
                     {sizeUnits.map(u => <option key={u} value={u}>{u}</option>)}
                   </select>
-                  <span>packages</span>
                   {sizeOnly && visibleResults && visibleResults.length < liveResults.length && (
                     <span className="text-gray-400">({liveResults.length - visibleResults.length} hidden)</span>
                   )}
@@ -383,10 +384,14 @@ const AddItemScreen = ({
             ) : (
               <div className="space-y-2">
                 {visibleResults && visibleResults.length === 0 && (
-                  <div className="p-4 text-gray-500">No {quantity || 1} {unit} packages found. Uncheck the size filter to see all sizes.</div>
+                  <div className="p-4 text-gray-500">No packages of {quantity || 1} {unit} found. Uncheck the size filter to see all sizes.</div>
                 )}
                 {visibleResults?.map((r) => {
-                  const up = unitPrice(r, unit);
+                  const amount = unitPrice(r, unit);
+                  // Counts show their per-item price; amounts add one when results are compared per item.
+                  const perItem = amount?.family === 'count' || (basis === 'item' && amount) ? perItemPrice(r) : null;
+                  const shown = [amount?.family === 'count' ? null : amount, perItem].filter((p) => p !== null);
+                  const emphasized = sortMode === 'unit' ? (basis === 'item' ? perItem : amount) : null;
                   return (
                   <label key={r.id} className="flex items-start justify-between p-2 border rounded-md">
                     <div className="flex items-start space-x-3">
@@ -420,7 +425,9 @@ const AddItemScreen = ({
                     </div>
                     <div className="text-right whitespace-nowrap">
                       <div className="text-sm font-semibold text-gray-800">{r.price.startsWith('$') ? r.price : `$${r.price}`}</div>
-                      {up && <div className={`text-xs ${sortMode === 'unit' ? 'text-gray-700 font-medium' : 'text-gray-500'}`}>{up.text}</div>}
+                      {shown.map((p) => (
+                        <div key={p.text} className={`text-xs ${p === emphasized ? 'text-gray-700 font-medium' : 'text-gray-500'}`}>{p.text}</div>
+                      ))}
                     </div>
                   </label>
                   );

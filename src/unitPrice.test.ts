@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type PriceData from './PriceData';
-import { filterBySize, sortResults, unitOptions, unitPrice } from './unitPrice';
+import { comparisonBasis, filterBySize, perItemPrice, sizesDiffer, sortResults, unitOptions, unitPrice } from './unitPrice';
 
 const item = (id: string, price: string, quantity: number, quantity_units: string): PriceData => ({
   id, price, quantity, quantity_units, store: 'Kroger', date: '2026-12-01', priceImage: null, productImage: null,
@@ -37,10 +37,40 @@ describe('sortResults', () => {
   it('sorts by unit price, with unknown sizes last', () => {
     expect(sortResults([noSize, twelve, eighteen, dozen], 'unit').map((i) => i.id)).toEqual(['dz', '18', '12', '?']);
   });
-  it('puts the family of the chosen unit first', () => {
-    const milk = item('milk', '3.00', 1, 'gal');
-    expect(sortResults([milk, twelve], 'unit', 'each').map((i) => i.id)).toEqual(['12', 'milk']);
-    expect(sortResults([twelve, milk], 'unit', 'L').map((i) => i.id)).toEqual(['milk', '12']);
+  it('sorts all-volume results per fluid ounce', () => {
+    const gallon = item('gal', '4.00', 1, 'gal');       // 3.1¢/fl oz
+    const half = item('half', '2.50', 64, 'fl oz');     // 3.9¢/fl oz
+    expect(comparisonBasis([half, gallon])).toBe('volume');
+    expect(sortResults([half, gallon], 'unit').map((i) => i.id)).toEqual(['gal', 'half']);
+  });
+});
+
+describe('mixed units (protein shakes)', () => {
+  const corePower = item('core', '3.99', 14, 'fluid ounce'); // 1 shake
+  const rockin = item('rockin', '4.79', 1, 'bottle');        // 1 shake
+  const premier = item('premier', '8.58', 4, 'count');       // 4 shakes, $2.15 each
+  const shakes = [corePower, rockin, premier];
+
+  it('compares per item when results mix amounts and counts', () => {
+    expect(comparisonBasis(shakes)).toBe('item');
+    expect(sortResults(shakes, 'unit').map((i) => i.id)).toEqual(['premier', 'core', 'rockin']);
+  });
+  it('prices a single measured package as one item', () => {
+    expect(perItemPrice(corePower)?.text).toBe('$3.99/ea');
+    expect(perItemPrice(rockin)?.text).toBe('$4.79/bottle');
+    expect(perItemPrice(premier)?.text).toBe('$2.15/ea');
+  });
+  it('offers "items" in the size filter, matching bottles, counts and single measured packages', () => {
+    expect(unitOptions(shakes)).toEqual(['items', 'fl oz']);
+    expect(filterBySize(shakes, 1, 'items').map((i) => i.id)).toEqual(['core', 'rockin']);
+    expect(filterBySize(shakes, 4, 'items').map((i) => i.id)).toEqual(['premier']);
+    expect(filterBySize(shakes, 14, 'fl oz').map((i) => i.id)).toEqual(['core']);
+  });
+  it('treats "1 bottle" and "1 count" as the same size, and 12 vs 18 count as different', () => {
+    expect(sizesDiffer(rockin, item('r2', '4.79', 1, 'count'))).toBe(false);
+    expect(sizesDiffer(twelve, eighteen)).toBe(true);
+    expect(sizesDiffer(corePower, rockin)).toBe(false);
+    expect(sizesDiffer(corePower, item('big', '5', 32, 'fl oz'))).toBe(true);
   });
 });
 
@@ -61,6 +91,7 @@ describe('unitOptions', () => {
       item('a', '3', 16, 'ounces'), item('b', '5', 2, 'lbs'), item('c', '4', 24, 'oz'),
       item('d', '2', 1, 'dozen'), item('e', '6', 6, 'cans'), noSize,
     ];
-    expect(unitOptions(items)).toEqual(['oz', 'lb', 'count', 'can']);
+    expect(unitOptions(items)).toEqual(['items', 'oz', 'lb']); // the dozen and the cans are both "items"
+    expect(unitOptions([items[0], items[1]])).toEqual(['oz', 'lb']); // all weights: no "items"
   });
 });

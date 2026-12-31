@@ -54,33 +54,76 @@ export const unitPrice = (item: PriceData, preferredUnit = ''): UnitPrice | null
 };
 
 /**
- * Orders results by total price, or by unit price. Unit prices only compare within
- * a family (you can't weigh ounces against eggs), so the family matching the
- * user's chosen unit -- or else the most common one -- comes first, then other
- * families, then items whose size isn't known.
+ * How many items a package holds: 12 for "12 count" or "1 dozen", 6 for "6 cans",
+ * and 1 for a single weighed or measured package (a 14 fl oz bottle is one shake).
+ * Null when the size is unknown.
  */
-export const sortResults = (items: PriceData[], mode: SortMode, preferredUnit = ''): PriceData[] => {
+export const itemCount = (item: PriceData): number | null => {
+  const size = itemSize(item);
+  if (size.family === 'unknown' || size.baseQuantity === null) return null;
+  return size.family === 'count' ? size.baseQuantity : 1;
+};
+
+/**
+ * Whether two reports are certainly different package sizes: different item counts
+ * (a 12-pack and an 18-pack), or different amounts of the same kind. "1 bottle" and
+ * "1 count" are the same size; a 14 fl oz bottle and "1 bottle" can't be told apart.
+ */
+export const sizesDiffer = (a: PriceData, b: PriceData): boolean => {
+  const sa = itemSize(a);
+  const sb = itemSize(b);
+  if (sa.family === 'count' && sb.family === 'count') return itemCount(a) !== itemCount(b);
+  if (sa.family === 'count' || sb.family === 'count') return false;
+  return compareQuantities(sa, sb) === 'different';
+};
+
+/** What unit prices are compared by: an amount when every known size is a weight (or every one a volume), otherwise per item. */
+export type ComparisonBasis = 'weight' | 'volume' | 'item';
+
+/** The most specific basis every result with a known size shares, or null when no size is known. */
+export const comparisonBasis = (items: PriceData[]): ComparisonBasis | null => {
+  const families = new Set(items.map((it) => itemSize(it).family).filter((f) => f !== 'unknown'));
+  if (families.size === 0) return null;
+  const [only] = families;
+  return families.size === 1 && (only === 'weight' || only === 'volume') ? only : 'item';
+};
+
+/** Price per item, e.g. "$3.99/ea" for a single 14 fl oz shake or "$2.15/ea" for a 4-pack at $8.58. */
+export const perItemPrice = (item: PriceData): UnitPrice | null => {
+  const cents = priceCents(item);
+  const count = itemCount(item);
+  if (cents === null || count === null) return null;
+  const size = itemSize(item);
+  const label = size.family === 'count' && size.label !== 'count' ? size.label : 'ea';
+  return { family: 'count', centsPerBase: cents / count, text: `${formatUnitCents(cents / count)}/${label}` };
+};
+
+/**
+ * Orders results by total price, or by unit price on the basis the results share
+ * (per ounce for all-weight results, per item when they mix bottles, counts and
+ * fluid ounces). Results whose size isn't known come last.
+ */
+export const sortResults = (items: PriceData[], mode: SortMode): PriceData[] => {
   const total = (it: PriceData) => priceCents(it) ?? Infinity;
   if (mode === 'total') return [...items].sort((a, b) => total(a) - total(b));
 
-  const withUnit = items.map((it) => ({ it, up: unitPrice(it) }));
-  const preferredFamily = parseQuantity(1, preferredUnit).family;
-  const counts = new Map<UnitFamily, number>();
-  withUnit.forEach(({ up }) => up && counts.set(up.family, (counts.get(up.family) ?? 0) + 1));
-  const primary = preferredFamily !== 'unknown' && counts.has(preferredFamily)
-    ? preferredFamily
-    : [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-
-  const rank = (up: UnitPrice | null) => (!up ? 2 : up.family === primary ? 0 : 1);
-  return withUnit
-    .sort((a, b) => rank(a.up) - rank(b.up)
-      || (a.up && b.up ? (a.up.family === b.up.family ? a.up.centsPerBase - b.up.centsPerBase : a.up.family.localeCompare(b.up.family)) : 0)
-      || total(a.it) - total(b.it))
+  const basis = comparisonBasis(items);
+  const key = (it: PriceData) => (basis === 'item' ? perItemPrice(it) : unitPrice(it))?.centsPerBase ?? Infinity;
+  return items
+    .map((it) => ({ it, k: key(it) }))
+    .sort((a, b) => (a.k === b.k ? 0 : a.k - b.k) || total(a.it) - total(b.it))
     .map(({ it }) => it);
 };
 
-/** Keeps only packages the same size as what the user asked for (e.g. 12 eggs, not 18). Unknown sizes are dropped. */
+/** The size filter's unit for "a number of items", whatever the tag called them (count, each, bottle, can). */
+export const ITEMS_UNIT = 'items';
+
+/**
+ * Keeps only packages the same size as what the user asked for: 12 items (12 count,
+ * a dozen, 12 bottles), or an amount like 16 oz (which matches 1 lb). Unknown sizes are dropped.
+ */
 export const filterBySize = (items: PriceData[], quantity: number, unit: string): PriceData[] => {
+  if (unit === ITEMS_UNIT) return items.filter((it) => itemCount(it) === quantity);
   const wanted = parseQuantity(quantity, unit);
   if (wanted.family === 'unknown') return items;
   return items.filter((it) => compareQuantities(wanted, itemSize(it)) === 'same');
@@ -92,22 +135,28 @@ const SHORT_UNIT: Record<string, string> = {
   'fluid ounce': 'fl oz', milliliter: 'ml', liter: 'L', gallon: 'gal', quart: 'qt', pint: 'pt',
 };
 
-/** A result's package size as the size filter shows it ("12" + "count", "16" + "oz"), or null when its size is unknown. */
+/** A result's package size as the size filter shows it ("12" + "items", "16" + "oz"), or null when its size is unknown. */
 export const sizeFieldsFor = (item: PriceData): { quantity: number; unit: string } | null => {
   const size = itemSize(item);
   if (size.family === 'unknown' || size.baseQuantity === null) return null;
-  // Generic counts ("each", "pack", "dozen") all become a number of items.
-  if (size.family === 'count') return { quantity: size.baseQuantity, unit: size.label };
+  if (size.family === 'count') return { quantity: size.baseQuantity, unit: ITEMS_UNIT };
   const unit = canonicalUnit(item.quantity_units);
   return unit ? { quantity: item.quantity, unit: SHORT_UNIT[unit] ?? unit } : null;
 };
 
-/** The units the results are sold in, most common first: the options of the size filter's unit picker. */
+/**
+ * The size filter's unit options, most common first: the units the results are
+ * sold in, with every count-like unit as "items". When results mix counts with
+ * amounts, "items" is offered too, since a single 14 fl oz bottle is 1 item.
+ */
 export const unitOptions = (items: PriceData[]): string[] => {
   const counts = new Map<string, number>();
   items.forEach((it) => {
     const fields = sizeFieldsFor(it);
     if (fields) counts.set(fields.unit, (counts.get(fields.unit) ?? 0) + 1);
   });
+  if (comparisonBasis(items) === 'item') {
+    counts.set(ITEMS_UNIT, items.filter((it) => itemCount(it) !== null).length);
+  }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([unit]) => unit);
 };
