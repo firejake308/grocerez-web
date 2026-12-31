@@ -12,8 +12,14 @@ import CheckoutBanner from './CheckoutBanner';
 import { useSync } from './sync/useSync';
 import { syncEnabled } from './sync/config';
 import { excludeOwnReports } from './excludeOwnReports';
+import { track } from './analytics';
+import { describeMembership } from './sync/membership';
 
 type Screen = 'home' | 'scanner' | 'addItem' | 'allPrices' | 'edit' | 'sync' | 'productPrices';
+
+/** `?open=account` opens the account screen on load (the scanner's Subscribe link for signed-out users opens it in a new tab). */
+export const ACCOUNT_LINK = '/?open=account';
+const openedAccount = () => new URLSearchParams(window.location.search).get('open') === 'account';
 
 const push = (screen: Screen, state?: Record<string, unknown>) => {
   window.history.pushState({ screen, ...state }, '');
@@ -24,7 +30,7 @@ const App = () => {
     return data.map(({ priceImage: _, productImage: __, ...rest }) => rest);
   };
 
-  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
+  const [currentScreen, setCurrentScreen] = useState<Screen>(() => (syncEnabled() && openedAccount() ? 'sync' : 'home'));
   const [priceData, setPriceData] = useState<PriceData[]>(() => {
     const savedData = localStorage.getItem('priceData');
     if (!savedData) {
@@ -62,6 +68,13 @@ const App = () => {
   // Seed the initial history entry so there's always something to pop back to
   useEffect(() => {
     window.history.replaceState({ screen: 'home' }, '');
+    if (openedAccount()) {
+      // Drop the parameter, and leave home underneath so Back works.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('open');
+      window.history.replaceState({ screen: 'home' }, '', url);
+      if (syncEnabled()) push('sync');
+    }
 
     const onPopState = (e: PopStateEvent) => {
       const screen: Screen = e.state?.screen ?? 'home';
@@ -95,6 +108,7 @@ const App = () => {
   const handleSavePriceData = (data: PriceData) => {
     const normalizedData = normalizePriceData(data);
     setPriceData((currentPriceData) => [...currentPriceData, normalizedData]);
+    track('report_saved', { sale: Boolean(normalizedData.isSale), signedIn: Boolean(sync.auth) });
     console.log("Price data saved:", normalizedData);
     // Scanner only ever pushes one history entry, so a single back returns to home
     window.history.back();
@@ -190,6 +204,17 @@ const App = () => {
     reader.readAsText(file);
   };
 
+  // Signed in: straight to checkout, unless there's nothing to sell (a subscriber, or billing not set up).
+  // Signed out: checkout needs an account, so the button opens the account screen instead.
+  const entitlement = sync.enabled && sync.auth ? sync.profile?.entitlement : undefined;
+  const scannerSubscribe = !sync.enabled
+    ? undefined
+    : !sync.auth
+      ? { signInHref: ACCOUNT_LINK }
+      : entitlement && describeMembership(entitlement).canSubscribe
+        ? { onCheckout: sync.checkoutSubscription }
+        : undefined;
+
   const editingItem = editingId ? priceData.find((item) => item.id === editingId) : undefined;
 
   return (
@@ -197,7 +222,7 @@ const App = () => {
       <CheckoutBanner notice={sync.checkoutNotice} onDismiss={sync.dismissCheckoutNotice} />
       {currentScreen === 'home' && (
         <HomeScreen
-          onScan={() => navigateTo('scanner')}
+          onScan={() => { track('scan_started'); navigateTo('scanner'); }}
           priceData={mine}
           onShowAllPrices={() => navigateTo('allPrices')}
           groceryItems={groceryItems}
@@ -231,6 +256,7 @@ const App = () => {
         <PriceScanner
           onBack={() => window.history.back()}
           onSave={handleSavePriceData}
+          subscribe={scannerSubscribe}
         />
       )}
 

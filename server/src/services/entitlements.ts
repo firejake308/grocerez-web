@@ -13,7 +13,24 @@ import { isUnverifiedTier, tierForUser } from './trust.js';
  * seeing everything until Stripe is actually configured.
  */
 
-export const FREE_TIER_PRODUCT_COUNT = 25;
+/** Default size of each region's free set: the top N most-searched products are visible to the public tier. */
+export const DEFAULT_FREE_TIER_PRODUCT_COUNT = 25;
+let freeTierProductCount = DEFAULT_FREE_TIER_PRODUCT_COUNT;
+
+/**
+ * Sets N, the size of each region's free set (FREE_TIER_PRODUCT_COUNT,
+ * applied once at startup by index.ts). Raising it takes effect at the next
+ * recompute, since every region then counts as young. Lowering it can take up
+ * to a day (the daily snapshot) plus the 7-day sticky floor to shrink a set.
+ */
+export function setFreeTierProductCount(n: number): void {
+  if (!Number.isInteger(n) || n < 1) throw new Error(`FREE_TIER_PRODUCT_COUNT must be a positive integer, got ${n}`);
+  freeTierProductCount = n;
+}
+
+export function getFreeTierProductCount(): number {
+  return freeTierProductCount;
+}
 const FREE_TIER_STICKY_DAYS = 7;
 const FREE_TIER_WINDOW_DAYS = 90;
 /** An unlocated search (no ZIP) is a weaker, everywhere-at-once signal than one from inside the region. */
@@ -223,7 +240,7 @@ export function pruneSearchCounts(db: AppDb, now: () => Date = () => new Date())
 }
 
 /**
- * Recomputes the free tier for one region: the top `FREE_TIER_PRODUCT_COUNT`
+ * Recomputes the free tier for one region: the top `freeTierProductCount`
  * most-searched products among those with reports there (searches from
  * inside the region plus unlocated ones; ties broken by distinct-reporters x
  * distinct-stores), everything if the region has fewer candidates than that,
@@ -243,7 +260,7 @@ export function computeFreeTier(db: AppDb, lat: number, lon: number, radiusMi: n
   const existingById = new Map(existing.map((e) => [e.productId, e]));
   const sticky = new Set(existing.filter((e) => Date.parse(e.enteredAt) > now().getTime() - FREE_TIER_STICKY_DAYS * 24 * 60 * 60 * 1000).map((e) => e.productId));
 
-  const topIds = scored.length <= FREE_TIER_PRODUCT_COUNT ? scored.map((s) => s.productId) : scored.slice(0, FREE_TIER_PRODUCT_COUNT).map((s) => s.productId);
+  const topIds = scored.slice(0, freeTierProductCount).map((s) => s.productId);
   const keepIds = [...new Set([...topIds, ...sticky])];
   // Sticky products that fell out of this window's candidates entirely still get a (last, tied) rank so they remain in the set.
   const rankOf = new Map(scored.map((s, i) => [s.productId, i]));
@@ -268,9 +285,9 @@ export const FREE_TIER_RANKING_REFRESH_MS = 24 * 60 * 60 * 1000;
 const lastFreeTierRefresh = new WeakMap<AppDb, Map<string, number>>();
 
 /**
- * True when a region's stored free set is a full (>= 25 products) ranking
+ * True when a region's stored free set is a full (>= N products) ranking
  * computed less than a day ago, i.e. there is nothing to refresh yet. A young
- * region (fewer than 25 products, where everything is meant to be free) is
+ * region (fewer than N products, where everything is meant to be free) is
  * never "current": recomputing it only admits new products and can't reorder
  * a ranking, so it refreshes whenever asked.
  */
@@ -280,7 +297,7 @@ function rankingIsCurrent(db: AppDb, key: string, now: () => Date): boolean {
     .from(freeTierProducts)
     .where(eq(freeTierProducts.regionKey, key))
     .all()[0];
-  if (!row || row.n < FREE_TIER_PRODUCT_COUNT || !row.computedAt) return false;
+  if (!row || row.n < freeTierProductCount || !row.computedAt) return false;
   return now().getTime() - Date.parse(row.computedAt) < FREE_TIER_RANKING_REFRESH_MS;
 }
 
@@ -305,7 +322,7 @@ export function ensureFreeTierFresh(db: AppDb, lat: number, lon: number, radiusM
 }
 
 /**
- * The free set callers are gated by: a product is free if it is in the top 25
+ * The free set callers are gated by: a product is free if it is in the top N
  * of *any* region (the union of every region's free set). A ZIP only filters
  * results to a radius; it never changes what is locked, so entering one can't
  * hide a price the visitor could see before.
