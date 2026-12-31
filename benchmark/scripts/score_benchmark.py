@@ -14,7 +14,8 @@ rounds of review):
     within a small tolerance, with quantityUnits matched either exactly or
     via same-family unit conversion (volume<->volume, weight<->weight).
     quantityUnits: null means the unit is intentionally left ungraded.
-  - sale end date check (only when "no_sale_end_date": true in ground truth):
+  - sale end date check (only when ground truth has "sale_end_date": "YYYY-MM-DD",
+    where a blank is ABSTAIN and a different date is FAIL, or "no_sale_end_date": true):
     the tag shows no sale end date, so any non-empty saleEndDate is a FAIL
     (a hallucinated date, e.g. the tag's "date printed" stamp mistaken for an
     expiry). Omitting it is the correct answer, so it scores PASS, not ABSTAIN.
@@ -189,12 +190,19 @@ def grade_quantity(gt, r):
 
 
 def grade_sale_end_date(gt, r):
-    if not gt.get("no_sale_end_date"):
-        return NA, ""
     model_date = str(r.get("saleEndDate") or "").strip()
+    if gt.get("no_sale_end_date"):
+        if not model_date:
+            return PASS, ""
+        return FAIL, f"saleEndDate '{model_date}' reported but the tag shows no sale end date"
+    expected = gt.get("sale_end_date")
+    if not expected:
+        return NA, ""
     if not model_date:
+        return ABSTAIN, "no saleEndDate extracted"
+    if model_date[:10] == expected:
         return PASS, ""
-    return FAIL, f"saleEndDate '{model_date}' reported but the tag shows no sale end date"
+    return FAIL, f"saleEndDate '{model_date}' != '{expected}'"
 
 
 def main():

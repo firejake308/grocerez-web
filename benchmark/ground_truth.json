@@ -467,5 +467,12 @@
     "price": 69.99,
     "quantity_allowed": [{"quantity": 4.25, "quantityUnits": "pound"}, {"quantity": 1.9, "quantityUnits": "kilogram"}],
     "_source": "user added: Ascent 100% Whey Protein Powder, Vanilla Bean, 4.25 LB (1.9 kg) bag, Costco warehouse sign (item 1667705) '$69.99'. A production model read the price as 6.99 instead of 69.99 (dropped a digit), so price here is a regression check for that misread. Sign also shows a per-unit figure (1.029) that is not the price. User requires 'whey', 'protein' and 'powder' in the itemName + brand + tags pool. Quantity is my inference from the bag's 'NET WT 4.25 LB (1.9 kg)' (the sign's weight is partly illegible) - not user-confirmed, flag if wrong."
+  },
+  "item_126": {
+    "required_terms": ["bread", "baird"],
+    "price": 3.49,
+    "sale_end_date": "2027-01-05",
+    "quantity_allowed": [{"quantity": 20, "quantityUnits": "ounce"}],
+    "_source": "user added: Mrs Baird's Butter Bread, Tom Thumb shelf tag. Tag shows a regular price of 4.49 and a yellow 'Member Price!' of 3.49 'Save $1.00', 'Thru Tue. Jan. 05 /27'. Tom Thumb's membership is free, so per the card_or_membership_price policy the with-membership price 3.49 is correct. Sale end date is 2027-01-05 (production model got the date wrong). itemName only needs 'bread' and 'Baird' somewhere in the itemName + brand + tags pool. Quantity 20 ounce (tag '20 OZ', bag '1 LB 4 OZ') is my inference, not user-confirmed - flag if wrong."
   }
 }
