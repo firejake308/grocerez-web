@@ -69,6 +69,86 @@ describe('AddItemScreen search', () => {
     await waitFor(() => expect(screen.getByText('Cached Bananas')).toBeTruthy());
     expect(screen.getByText(/Could not reach the server/)).toBeTruthy();
   });
+
+  describe('only the newest price per product and store', () => {
+    const ids = { productId: 'eggs', storeId: 'walmart-webb-chapel', itemName: 'Large White Eggs', brand: 'Great Value' };
+    const old1 = price({ ...ids, id: 'o1', store: 'Walmart', price: '1.47', date: '2026-07-20' });
+    const old2 = price({ ...ids, id: 'o2', store: 'Walmart Supercenter', price: '1.47', date: '2026-08-01' });
+    const recent = price({ ...ids, id: 'n', store: 'Walmart Supercenter @ 9410 Webb Chapel Road', price: '1.97', date: '2026-12-04' });
+
+    const expectOnlyRecent = async () => {
+      await waitFor(() => expect(screen.getByText('$1.97')).toBeTruthy());
+      expect(screen.queryByText('$1.47')).toBeNull();
+      expect(screen.getAllByRole('radio')).toHaveLength(1);
+    };
+
+    it('replaces old prices when the store name was written differently', async () => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[recent, old1, old2]} sync={fakeSync(vi.fn() as never)} />);
+      await runSearch('eggs');
+      await expectOnlyRecent();
+    });
+
+    it('replaces an old price with a newer scan whose wording does not match the search', async () => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[old1, { ...recent, itemName: 'Grade A Large White' }]} />);
+      await runSearch('eggs');
+      await expectOnlyRecent();
+    });
+
+    it('replaces the user\'s own old price with a newer community report', async () => {
+      const search = vi.fn(async () => ({ items: [{ ...recent, origin: 'community' as const }], locked: [], truncated: false }));
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[old1, old2]} sync={fakeSync(search)} />);
+      await runSearch('eggs');
+      await expectOnlyRecent();
+    });
+
+    it('keeps an older price from a different store', async () => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={[{ ...old1, storeId: 'other' }, recent]} />);
+      await runSearch('eggs');
+      await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2));
+    });
+
+    const dallas = { latitude: 32.8627, longitude: -96.8569 };
+    const sanAntonio = { latitude: 29.4241, longitude: -98.4936 };
+    const sameName = { ...ids, store: 'Walmart Supercenter' };
+    const older = price({ ...sameName, id: 'a', price: '1.47', date: '2026-07-20' });
+    const newer = price({ ...sameName, id: 'b', price: '1.97', date: '2026-12-04' });
+    const rowsFor = async (items: PriceData[]) => {
+      setOnline(false);
+      render(<AddItemScreen onBack={() => {}} onSave={() => {}} priceData={items} />);
+      await runSearch('eggs');
+      await waitFor(() => expect(screen.getByText('$1.97')).toBeTruthy());
+      return screen.getAllByRole('radio').length;
+    };
+
+    it.each([
+      ['store ids differ', { storeId: 'san-antonio' }, { storeId: 'dallas' }],
+      ['coordinates are far apart', { storeId: undefined, ...sanAntonio }, { storeId: undefined, ...dallas }],
+      ['only one has a known location', { storeId: undefined }, { storeId: 'dallas' }],
+    ])('keeps same-named stores in different cities apart when %s', async (_, a, b) => {
+      expect(await rowsFor([{ ...older, ...a }, { ...newer, ...b }])).toBe(2);
+    });
+
+    it('still replaces the old price when GPS drift gave one store two ids', async () => {
+      expect(await rowsFor([{ ...older, storeId: 's1', ...dallas }, { ...newer, storeId: 's2', latitude: dallas.latitude + 0.001, longitude: dallas.longitude }])).toBe(1);
+    });
+
+    it.each([
+      ['by product id', { productId: 'eggs-18' }, {}],
+      ['by size, before the server has assigned ids', { productId: undefined, storeId: undefined }, { productId: undefined, storeId: undefined }],
+    ])('does not let a newer 18-count carton hide the dozen or revive its old price (%s)', async (_, big, dozen) => {
+      const at = { store: recent.store, quantity: 12, quantity_units: 'count', ...dozen };
+      expect(await rowsFor([
+        { ...old2, ...at },
+        { ...recent, ...at },
+        { ...recent, ...at, id: 'big', itemName: 'Large Eggs', price: '2.92', date: '2026-12-06', quantity: 18, ...big },
+      ])).toBe(2);
+      expect(screen.getByText('$2.92')).toBeTruthy();
+      expect(screen.queryByText('$1.47')).toBeNull();
+    });
+  });
 });
 
 describe('AddItemScreen sort and size filter', () => {

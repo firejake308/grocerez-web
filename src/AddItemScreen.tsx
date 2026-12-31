@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ChevronLeft, Flag, ThumbsUp } from 'lucide-react';
 import { GroceryItem } from './PriceData';
 import PriceData from './PriceData';
-import { filterBySearchQuery, tokenize } from './searchUtils';
+import { filterBySearchQuery, newestPerListing, sameNamedStore, tokenize, withSameListing } from './searchUtils';
 import { tokensMatch } from '../shared/normalize';
 import type { LockedSummary } from '../shared/types';
 import PriceBadges from './PriceBadges';
@@ -175,22 +175,29 @@ const AddItemScreen = ({
     return !ba || !bb || ba === bb;
   };
 
+  /** The server's product id decides when both have one; similar names alone would let an 18-count carton replace a dozen. */
+  const sameItem = (a: PriceData, b: PriceData, bKey: Set<string>) => {
+    if (a.productId && b.productId) return a.productId === b.productId;
+    return !sizesDiffer(a, b) && sameBrand(a, b) && jaccard(itemKey(a), bKey) >= 0.5;
+  };
+
   const deduplicateByRecency = (items: PriceData[]): PriceData[] => {
     const groups: PriceData[][] = [];
     for (const item of items) {
       const key = itemKey(item);
       const group = groups.find(g =>
-        g[0].store === item.store &&
-        sameBrand(g[0], item) &&
-        jaccard(itemKey(g[0]), key) >= 0.5 &&
-        !sizesDiffer(g[0], item)
+        sameNamedStore(g[0], item) &&
+        sameItem(g[0], item, key)
       );
       if (group) group.push(item);
       else groups.push([item]);
     }
-    return groups.map(g =>
+    const newestByName = groups.map(g =>
       g.reduce((best, cur) => (cur.date >= best.date ? cur : best))
     );
+    // The same store can be written several ways ("Walmart", "Walmart Supercenter @ 9410 Webb Chapel Road"),
+    // so collapse by the server's ids too; otherwise an old price survives under the other spelling.
+    return newestPerListing(newestByName);
   };
 
   const showResults = (items: PriceData[], query: string, locked: LockedSummary[] | null) => {
@@ -209,7 +216,10 @@ const AddItemScreen = ({
   };
 
   /** Searches the cache on this device: the user's own prices plus whatever community prices were synced. Works offline. */
-  const searchLocally = (query: string) => showResults(filterBySearchQuery(priceData ?? [], query), query, null);
+  const searchLocally = (query: string) => {
+    const pool = priceData ?? [];
+    showResults(withSameListing(pool, filterBySearchQuery(pool, query)), query, null);
+  };
 
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -226,7 +236,8 @@ const AddItemScreen = ({
     try {
       const remote = await sync.search(query);
       // The user's own prices (including ones not pushed yet) come from the device; the server's copy of them is dropped.
-      const own = filterBySearchQuery((priceData ?? []).filter((it) => it.origin !== 'community'), query);
+      const ownPool = (priceData ?? []).filter((it) => it.origin !== 'community');
+      const own = withSameListing(ownPool, [...filterBySearchQuery(ownPool, query), ...remote.items]);
       const ownIds = new Set(own.map((it) => it.id));
       showResults([...own, ...remote.items.filter((it) => !ownIds.has(it.id))], query, remote.locked);
     } catch {

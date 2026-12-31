@@ -81,6 +81,20 @@ describe('GET /api/search', () => {
     expect(milk.reports[0].priceCents).toBe(350);
   });
 
+  it('returns the most recently observed price, even if it was pushed first or is worded differently', async () => {
+    const app = build(false);
+    const scanner = await signIn(app, 'scanner@example.com');
+    const first = await json(await push(app, scanner, [mk(DFW)('new', 'Grade A Large White', { price: '1.97', observedDate: '2026-10-20' })]));
+    const { productId } = first.results[0];
+    await push(app, scanner, [mk(DFW)('old', 'Large White Eggs', { price: '1.47', observedDate: '2026-07-20', productId })]);
+
+    const token = await device(app);
+    for (const q of ['eggs', 'large']) {
+      const body = await search(app, token, `?q=${q}`);
+      expect(body.reports.map((r: { id: string }) => r.id)).toEqual(['new']);
+    }
+  });
+
   it('matches brand and tags and uses prefix matching like the client search', async () => {
     const app = build(false);
     const scanner = await signIn(app, 'scanner@example.com');
