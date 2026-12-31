@@ -167,8 +167,16 @@ Good to know:
   keeps running its old code until you include `--profile dev`.
 - Database migrations run automatically when a container starts. Back up the
   SQLite file first when a release changes the schema (see Backups).
-- Changed the `Caddyfile`? Caddy has to be recreated to see it:
+- **Did the update change the `Caddyfile`?** (Check with
+  `git diff --stat HEAD@{1} -- Caddyfile`.) Then recreate Caddy, or it keeps
+  serving the old config:
   `docker compose up -d --force-recreate --no-deps caddy`.
+  The Caddyfile is mounted as a single file, and `git pull`/`checkout`
+  replace that file instead of editing it, so a running container still sees
+  the old copy. A plain `up -d` doesn't recreate Caddy when its own settings
+  are unchanged. The symptom of a new site Caddy doesn't know about is
+  `ERR_SSL_PROTOCOL_ERROR` in the browser, not a 502. Confirm the container
+  sees the new file with `docker compose exec caddy cat /etc/caddy/Caddyfile`.
 - Check a deploy: `docker compose logs --tail 30 api` (or `api-dev`) should end
   with `grocerez-server listening`, and `curl -I https://api.grocerez.app/healthz`
   (or `dev-api.`) should return 200.
@@ -358,8 +366,14 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
    echo "UMAMI_DB_PASSWORD=$(openssl rand -hex 32)" >> .env
    echo "UMAMI_APP_SECRET=$(openssl rand -hex 32)"  >> .env
    ```
-3. **Start it:** `docker compose up -d umami umami-db caddy` (Caddy picks
-   up the new site and gets its certificate).
+3. **Start it**, and recreate Caddy so it reads the new `stats.grocerez.app`
+   site (see "Did the update change the `Caddyfile`?" under Updating the
+   VPS for why a plain `up -d` isn't enough):
+   ```bash
+   docker compose up -d umami umami-db
+   docker compose up -d --force-recreate --no-deps caddy
+   docker compose logs -f caddy | grep -i stats   # wait for "certificate obtained successfully"
+   ```
 4. **Log in** at https://stats.grocerez.app as `admin` / `umami` and
    **change that password immediately** (Settings > Profile). Until you do,
    anyone can log in.
