@@ -36,6 +36,8 @@ describe('analytics', () => {
     expect(script.src).toBe('https://stats.example.test/script.js');
     expect(script.dataset.websiteId).toBe('site-123');
     expect(script.dataset.domains).toBe('grocerez.app');
+    expect(script.dataset.beforeSend).toBe('grocerezBeforeSend');
+    expect(window.grocerezBeforeSend).toBeTypeOf('function');
 
     track('scan_started');
     track('search', { results: 0, locked: 2 });
@@ -46,5 +48,12 @@ describe('analytics', () => {
 
     track('report_saved');
     expect(spy).toHaveBeenLastCalledWith('report_saved', undefined);
+  });
+
+  it('keeps search text out of page URLs and referrers, and nothing else', async () => {
+    const { stripSearchText } = await load();
+    expect(stripSearchText('event', { url: '/search?q=large+eggs&utm_source=x', referrer: `${window.location.origin}/search?q=milk` }))
+      .toEqual({ url: '/search?utm_source=x', referrer: `${window.location.origin}/search` });
+    expect(stripSearchText('event', { url: '/?utm_source=x', referrer: '' })).toEqual({ url: '/?utm_source=x', referrer: '' });
   });
 });

@@ -12,7 +12,8 @@
  * page view is a custom event sent through `track`.
  *
  * Never put personal data in event data: no emails, no search text, no
- * coordinates.
+ * coordinates. Search links carry the text in the URL (see searchLink.ts),
+ * so `stripSearchText` removes it from everything the tracker sends.
  */
 
 type EventData = Record<string, string | number | boolean>;
@@ -24,7 +25,26 @@ interface UmamiTracker {
 declare global {
   interface Window {
     umami?: UmamiTracker;
+    grocerezBeforeSend?: typeof stripSearchText;
   }
+}
+
+const withoutQ = (url: string): string => {
+  if (!url) return url;
+  const parsed = new URL(url, window.location.origin);
+  if (!parsed.searchParams.has('q')) return url;
+  parsed.searchParams.delete('q');
+  // Keep the shape Umami gave us: absolute stays absolute, a path stays a path.
+  return url.startsWith('/') ? `${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.href;
+};
+
+/** Umami's `data-before-send` hook: drops the search text from the page URL and referrer, keeping utm_* and the rest. */
+export function stripSearchText<P extends { url?: string; referrer?: string }>(_type: string, payload: P): P {
+  return {
+    ...payload,
+    ...(payload.url !== undefined && { url: withoutQ(payload.url) }),
+    ...(payload.referrer !== undefined && { referrer: withoutQ(payload.referrer) }),
+  };
 }
 
 /** Every custom event the app sends, in roughly funnel order. Funnels in Umami are built from these names. */
@@ -63,6 +83,8 @@ export function initAnalytics(): void {
   script.defer = true;
   script.src = src;
   script.dataset.websiteId = websiteId;
+  window.grocerezBeforeSend = stripSearchText;
+  script.dataset.beforeSend = 'grocerezBeforeSend';
   const domains = import.meta.env.VITE_UMAMI_DOMAINS;
   if (domains) script.dataset.domains = domains;
   script.onload = flush;
