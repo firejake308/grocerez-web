@@ -31,7 +31,22 @@ export function setFreeTierProductCount(n: number): void {
 export function getFreeTierProductCount(): number {
   return freeTierProductCount;
 }
+
+export const DEFAULT_FREE_TIER_REPORT_WINDOW_DAYS = 90;
+let freeTierReportWindowDays = DEFAULT_FREE_TIER_REPORT_WINDOW_DAYS;
+
+/**
+ * How recent a product's newest report must be for it to be a free-set
+ * candidate at all (FREE_TIER_REPORT_WINDOW_DAYS, applied at startup by
+ * index.ts). A product whose reports are all older than this stays locked
+ * however large N is, so raise both to hide very little.
+ */
+export function setFreeTierReportWindowDays(days: number): void {
+  if (!Number.isInteger(days) || days < 1) throw new Error(`FREE_TIER_REPORT_WINDOW_DAYS must be a positive integer, got ${days}`);
+  freeTierReportWindowDays = days;
+}
 const FREE_TIER_STICKY_DAYS = 7;
+/** Trailing window for search counts (the ranking signal) and, by default, for which products can be in the free set at all. */
 const FREE_TIER_WINDOW_DAYS = 90;
 /** An unlocated search (no ZIP) is a weaker, everywhere-at-once signal than one from inside the region. */
 const UNLOCATED_SEARCH_WEIGHT = 0.5;
@@ -150,8 +165,8 @@ interface FreeTierCandidate {
 }
 
 /**
- * Distinct reporters x distinct stores per product, over the trailing 90
- * days, within a region. Done in SQLite rather than by loading every report
+ * Distinct reporters x distinct stores per product, over the trailing
+ * report window (90 days by default), within a region. Done in SQLite rather than by loading every report
  * into JavaScript: first the stores inside the bounding box (indexed), then
  * an exact circle check on that handful, then one grouped count over just
  * those stores' reports. Cost follows the region's data, not the whole database.
@@ -159,7 +174,7 @@ interface FreeTierCandidate {
 function regionCandidates(db: AppDb, lat: number, lon: number, radiusMi: number, now: () => Date): FreeTierCandidate[] {
   const latDelta = radiusMi / 69;
   const lonDelta = radiusMi / (69 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
-  const cutoff = daysAgoIso(now, FREE_TIER_WINDOW_DAYS);
+  const cutoff = daysAgoIso(now, freeTierReportWindowDays);
 
   const nearby = db
     .select({ id: stores.id, lat: stores.lat, lon: stores.lon })
