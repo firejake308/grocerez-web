@@ -332,7 +332,15 @@ sqlite3 data/grocerez.db "select count(distinct product_id) from price_reports
 docker compose up -d --no-deps api
 ```
 
-Raising N applies at once: every region is below the new N, so it's
+**Old products stay locked regardless of N.** Only products with a report
+in the last `FREE_TIER_REPORT_WINDOW_DAYS` (default 90) can be in the free
+set, so a product last scanned in the summer is locked even with N far above
+the product count (the query above only counts recent products). To lock
+almost nothing, raise both, e.g. `FREE_TIER_PRODUCT_COUNT=200` and
+`FREE_TIER_REPORT_WINDOW_DAYS=3650`. Search popularity is still ranked over
+the last 90 days either way.
+
+Raising N or the window applies at once: every region is below the new N, so it's
 recomputed on the next request. Lowering it takes up to a day (the daily
 ranking snapshot), and a product that entered the set in the last 7 days stays
 in it until that floor passes. Revisit N as the catalog grows; it doesn't

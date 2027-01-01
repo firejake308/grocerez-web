@@ -21,6 +21,8 @@ export const env = {
   ENTITLEMENTS_ENFORCED: optional('ENTITLEMENTS_ENFORCED', 'false') === 'true',
   /** Section 6.3.1: how many products per region the public (not signed in / no credits) tier can see. Validated at startup. */
   FREE_TIER_PRODUCT_COUNT: Number(optional('FREE_TIER_PRODUCT_COUNT', '25')),
+  /** Section 6.3.1: only products reported within this many days can be free. Validated at startup. */
+  FREE_TIER_REPORT_WINDOW_DAYS: Number(optional('FREE_TIER_REPORT_WINDOW_DAYS', '90')),
   /** AI parse proxy (section 9.4/Phase 3). Empty means "no key configured" -- /api/parse returns mock data instead of failing. */
   OPENROUTER_API_KEY: optional('OPENROUTER_API_KEY', ''),
   /** Rough $/1K-token estimate for the parse proxy's daily spend cap; not exact billing, just a hard stop. */

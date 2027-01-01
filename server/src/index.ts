@@ -5,9 +5,10 @@ import { createMailer } from './lib/mail.js';
 import { env } from './env.js';
 import { recomputeAllTrust } from './services/trust.js';
 import { cleanupPhotos } from './services/photos.js';
-import { computeFreeTierForAllRegions, evaluateContributionCredits, pruneSearchCounts, setFreeTierProductCount } from './services/entitlements.js';
+import { computeFreeTierForAllRegions, evaluateContributionCredits, pruneSearchCounts, setFreeTierProductCount, setFreeTierReportWindowDays } from './services/entitlements.js';
 
 setFreeTierProductCount(env.FREE_TIER_PRODUCT_COUNT);
+setFreeTierReportWindowDays(env.FREE_TIER_REPORT_WINDOW_DAYS);
 const { db, sqlite } = runMigrations(env.DATABASE_PATH);
 const mailer = createMailer(env.MAIL_PROVIDER, env.RESEND_API_KEY, env.MAIL_FROM);
 

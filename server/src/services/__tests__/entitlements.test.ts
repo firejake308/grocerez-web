@@ -23,6 +23,8 @@ import {
   revokeCreditForReport,
   DEFAULT_FREE_TIER_PRODUCT_COUNT,
   setFreeTierProductCount,
+  setFreeTierReportWindowDays,
+  DEFAULT_FREE_TIER_REPORT_WINDOW_DAYS,
 } from '../entitlements.js';
 
 const KROGER = { lat: 32.9, lon: -97.2 };
@@ -307,7 +309,28 @@ describe('computeFreeTier / freeTierProductIds', () => {
   });
 
   describe('with a configured free-set size', () => {
-    afterEach(() => setFreeTierProductCount(DEFAULT_FREE_TIER_PRODUCT_COUNT));
+    afterEach(() => {
+      setFreeTierProductCount(DEFAULT_FREE_TIER_PRODUCT_COUNT);
+      setFreeTierReportWindowDays(DEFAULT_FREE_TIER_REPORT_WINDOW_DAYS);
+    });
+
+    it('leaves products with only old reports locked until the report window covers them', () => {
+      const store = seedStore(db, KROGER.lat, KROGER.lon);
+      const user = seedUser(db);
+      const fresh = seedProduct(db, 'Fresh Milk');
+      seedReport(db, user, fresh, store, { createdAt: '2026-06-01T00:00:00.000Z' });
+      const old = seedProduct(db, 'Old Milk');
+      seedReport(db, user, old, store, { createdAt: '2026-01-10T00:00:00.000Z' }); // 156 days before `now`
+      setFreeTierProductCount(500);
+
+      computeFreeTier(db, KROGER.lat, KROGER.lon, 50, now);
+      expect(freeTierProductIds(db, KROGER.lat, KROGER.lon, 50)).toEqual(new Set([fresh]));
+
+      setFreeTierReportWindowDays(365);
+      computeFreeTier(db, KROGER.lat, KROGER.lon, 50, now);
+      expect(freeTierProductIds(db, KROGER.lat, KROGER.lon, 50)).toEqual(new Set([fresh, old]));
+      expect(() => setFreeTierReportWindowDays(0)).toThrow();
+    });
 
     it('keeps the top N for whatever N is set, and rejects nonsense', () => {
       const store = seedStore(db, KROGER.lat, KROGER.lon);
