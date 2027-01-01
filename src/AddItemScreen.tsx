@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
-import { ChevronLeft, Flag, ThumbsUp } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, Flag, Share2, ThumbsUp } from 'lucide-react';
 import { GroceryItem } from './PriceData';
 import PriceData from './PriceData';
 import { filterBySearchQuery, newestPerListing, sameNamedStore, tokenize, withSameListing } from './searchUtils';
 import { tokensMatch } from '../shared/normalize';
 import type { LockedSummary } from '../shared/types';
 import PriceBadges from './PriceBadges';
+import { searchPath } from './searchLink';
 import { track } from './analytics';
 import type { SyncController } from './sync/useSync';
 import { SignInRequiredError } from './sync/useSync';
@@ -83,6 +84,37 @@ const VoteControls = ({ item, sync }: { item: PriceData; sync?: SyncController }
   );
 };
 
+/** Shares the link to a search: the system share sheet where there is one, otherwise the clipboard. */
+const ShareSearch = ({ query }: { query: string }) => {
+  const [status, setStatus] = useState('');
+  const url = `${window.location.origin}${searchPath(query)}`;
+
+  const share = async () => {
+    setStatus('');
+    try {
+      if (navigator.share) {
+        await navigator.share({ url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setStatus('Link copied');
+    } catch (err) {
+      // Closing the share sheet rejects with AbortError; that isn't a failure.
+      if (err instanceof Error && err.name === 'AbortError') return;
+      setStatus(`Copy this link: ${url}`);
+    }
+  };
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-2 text-sm">
+      {status && <span role="status" className="text-gray-500 break-all">{status}</span>}
+      <button type="button" onClick={share} className="flex items-center gap-1 text-blue-600 hover:underline">
+        <Share2 size={14} /> Share search
+      </button>
+    </div>
+  );
+};
+
 /**
  * Section 6.3's upsell: a public-level caller sees this instead of nothing
  * for a product outside the free set -- no price, just proof there's data
@@ -127,14 +159,19 @@ const AddItemScreen = ({
   priceData,
   sync,
   onViewPriceHistory,
+  initialQuery,
+  onSearch,
 }: {
   onBack: VoidFunction;
   onSave: (item: GroceryItem) => void;
   priceData: PriceData[];
   sync?: SyncController;
   onViewPriceHistory?: (productId: string) => void;
+  /** From a search link: fills in the box and runs the search on opening. */
+  initialQuery?: string;
+  onSearch?: (query: string) => void;
 }) => {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialQuery ?? '');
   const [quantity, setQuantity] = useState<number>(1);
   const [unit, setUnit] = useState<string>('');
 
@@ -224,11 +261,10 @@ const AddItemScreen = ({
     showResults(withSameListing(pool, filterBySearchQuery(pool, query)), query, null);
   };
 
-  const handleSearch = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const query = name;
+  const handleSearch = async (query = name) => {
     if (!query.trim() || searching) return;
     setSearchError(null);
+    onSearch?.(query);
 
     // Online, the server searches every community report; offline (or if it can't be reached) fall back to the cache.
     if (!sync || !navigator.onLine) {
@@ -250,6 +286,15 @@ const AddItemScreen = ({
       setSearching(false);
     }
   };
+
+  // Once only, including under StrictMode's double-run of effects.
+  const ranInitialQuery = useRef(false);
+  useEffect(() => {
+    if (!initialQuery || ranInitialQuery.current) return;
+    ranInitialQuery.current = true;
+    void handleSearch(initialQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const lockedResults = useMemo(() => {
     if (searchResults === null) return [];
@@ -337,6 +382,8 @@ const AddItemScreen = ({
         </form>
 
         {searchError && <div className="mt-3 text-sm text-amber-700">{searchError}</div>}
+
+        {liveResults && <ShareSearch key={searchedQuery} query={searchedQuery} />}
 
         {/* Search results */}
         {liveResults && (

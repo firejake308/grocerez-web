@@ -14,6 +14,7 @@ import { syncEnabled } from './sync/config';
 import { excludeOwnReports } from './excludeOwnReports';
 import { track } from './analytics';
 import { describeMembership } from './sync/membership';
+import { searchPath, searchQueryFrom } from './searchLink';
 
 type Screen = 'home' | 'scanner' | 'addItem' | 'allPrices' | 'edit' | 'sync' | 'productPrices';
 
@@ -21,8 +22,8 @@ type Screen = 'home' | 'scanner' | 'addItem' | 'allPrices' | 'edit' | 'sync' | '
 export const ACCOUNT_LINK = '/?open=account';
 const openedAccount = () => new URLSearchParams(window.location.search).get('open') === 'account';
 
-const push = (screen: Screen, state?: Record<string, unknown>) => {
-  window.history.pushState({ screen, ...state }, '');
+const push = (screen: Screen, state?: Record<string, unknown>, url?: string) => {
+  window.history.pushState({ screen, ...state }, '', url);
 };
 
 const App = () => {
@@ -30,7 +31,10 @@ const App = () => {
     return data.map(({ priceImage: _, productImage: __, ...rest }) => rest);
   };
 
-  const [currentScreen, setCurrentScreen] = useState<Screen>(() => (syncEnabled() && openedAccount() ? 'sync' : 'home'));
+  const [currentScreen, setCurrentScreen] = useState<Screen>(() => {
+    if (searchQueryFrom(window.location)) return 'addItem';
+    return syncEnabled() && openedAccount() ? 'sync' : 'home';
+  });
   const [priceData, setPriceData] = useState<PriceData[]>(() => {
     const savedData = localStorage.getItem('priceData');
     if (!savedData) {
@@ -67,8 +71,14 @@ const App = () => {
 
   // Seed the initial history entry so there's always something to pop back to
   useEffect(() => {
-    window.history.replaceState({ screen: 'home' }, '');
-    if (openedAccount()) {
+    const linkedQuery = searchQueryFrom(window.location);
+    // A reload keeps the history entries, so home is already underneath the search: leave them alone.
+    const reloadedSearch = linkedQuery !== null && window.history.state?.screen === 'addItem';
+    if (!reloadedSearch) window.history.replaceState({ screen: 'home' }, '', linkedQuery ? '/' : '');
+    if (linkedQuery && !reloadedSearch) {
+      // Opened from a shared link: put home underneath so Back works.
+      push('addItem', undefined, searchPath(linkedQuery));
+    } else if (openedAccount()) {
       // Drop the parameter, and leave home underneath so Back works.
       const url = new URL(window.location.href);
       url.searchParams.delete('open');
@@ -246,6 +256,8 @@ const App = () => {
         <AddItemScreen
           onBack={() => window.history.back()}
           onSave={handleAddGroceryItem}
+          initialQuery={searchQueryFrom(window.location) ?? undefined}
+          onSearch={(query) => window.history.replaceState(window.history.state, '', searchPath(query))}
           priceData={searchable}
           sync={sync.enabled ? sync : undefined}
           onViewPriceHistory={sync.enabled ? (productId) => { setViewingProductId(productId); navigateTo('productPrices', { productId }); } : undefined}
